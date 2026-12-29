@@ -6,6 +6,7 @@ import { Animals } from './Animals.tsx';
 import { CameraRig } from './CameraRig.tsx';
 import { Daylight } from './Daylight.tsx';
 import { FelledTrees } from './FelledTrees.tsx';
+import { Fires } from './Fires.tsx';
 import { Forest } from './Forest.tsx';
 import { GameLoop } from './GameLoop.tsx';
 import { Grass } from './Grass.tsx';
@@ -56,6 +57,7 @@ export function GameCanvas() {
       <LogItems />
       <Particles />
       <Quad />
+      <Fires />
       <Animals />
 
       <HandsLayer />

@@ -72,7 +72,7 @@ export function fellTree(tree: Tree, dx: number, dz: number): void {
   removeItem('cutting', cutting);
   cut.geometry.dispose();
 
-  sounds.creak();
+  sounds.creak({ x: tree.x, y: tree.y + 2, z: tree.z });
   scareAnimals(tree.x, tree.z, 14 + tree.height);
   showBanner(tree.species === SP.grandpa ? 'ДЕД ПАДАЕТ!' : 'Берегись!');
   addShake(0.15);
@@ -108,7 +108,7 @@ function land(fall: FallingTree): void {
   const species = SPECIES[tree.species]!;
   const size = crashSize(tree.radius);
   const distance = Math.hypot(player.x - tree.x, player.z - tree.z);
-  sounds.crash(size);
+  sounds.crash(size, { x: landing.x + dx * length * 0.4, y: landing.y, z: landing.z + dz * length * 0.4 });
   addShake(clamp(size * 0.5 * (1 - distance / 60), 0.05, 1));
   showBanner(size > 1.5 ? 'БАБАХ!' : 'Хрясь!');
 

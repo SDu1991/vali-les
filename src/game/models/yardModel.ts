@@ -130,8 +130,21 @@ function buildCampfire(b: ModelBuilder): void {
     const a = (i / 9) * TAU;
     b.ball(0.24, [Math.cos(a) * 0.8, 0.07, Math.sin(a) * 0.8], 0xc2c2bd, [1.1, 0.75, 0.9], [0, a, 0]);
   }
-  for (let i = 0; i < 4; i++) b.cylinder(0.09, 1.1, [0, 0.3, 0], 0x94705c, [0.9, i * 0.8, 0], 16);
-  // Два бревна, чтобы посидеть, и колода.
+  // Поленья сложены шалашом и обуглились к середине.
+  const char = new THREE.Color(0x4a3d3a);
+  const fresh = new THREE.Color(0xa67f66);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * TAU;
+    b.cylinder(
+      0.075, 0.95, [Math.cos(a) * 0.24, 0.32, Math.sin(a) * 0.24],
+      (x, _y, z) => char.clone().lerp(fresh, Math.min(1, Math.max(0, Math.hypot(x, z) * 2.4 - 0.35))),
+      [0, -a, 0.72], 14,
+    );
+  }
+}
+
+/** Брёвна вокруг костра, чтобы посидеть, и колода. */
+function buildSeats(b: ModelBuilder): void {
   for (const a of [2.2, 3.9]) {
     b.cylinder(0.27, 2.2, [Math.cos(a) * 2.9, 0.27, Math.sin(a) * 2.9], WOOD, [0, -a + HALF_PI, HALF_PI]);
   }
@@ -161,7 +174,15 @@ export function makeYard(): THREE.BufferGeometry {
   buildSawmill(builder);
   buildSmallThings(builder);
   buildCampfire(builder);
+  buildSeats(builder);
   buildFenceAndPosts(builder);
+  return builder.build();
+}
+
+/** Костёр, который можно развести в лесу. */
+export function makeCampfire(): THREE.BufferGeometry {
+  const builder = new ModelBuilder();
+  buildCampfire(builder);
   return builder.build();
 }
 

@@ -5,6 +5,7 @@ import { clock } from '../game/core/clock.ts';
 import { approach } from '../game/core/math.ts';
 import { softLook } from '../game/models/materials.ts';
 import { daylight } from '../game/systems/daylight.ts';
+import { fireStrength, nearestFire } from '../game/systems/fires.ts';
 import { player } from '../game/systems/player.ts';
 import { quad } from '../game/systems/quad.ts';
 import { session } from '../game/systems/session.ts';
@@ -54,7 +55,9 @@ export function Daylight() {
     camera.getWorldDirection(lampTarget.position).multiplyScalar(8).add(camera.position);
 
     const flicker = 0.85 + Math.sin(clock.time * 13) * 0.08 + Math.sin(clock.time * 7.7) * 0.08;
-    fire.current.intensity = (12 + night * 45) * flicker;
+    const { fire: source } = nearestFire(player.x, player.z);
+    fire.current.position.set(source.x, source.y + 1.1, source.z);
+    fire.current.intensity = (14 + night * 52) * flicker * fireStrength(source) * source.size;
   });
 
   return (

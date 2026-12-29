@@ -62,7 +62,6 @@ function walkingActions(): Action[] {
   if (daylight.night > 0.3) {
     near(YARD.cabin.x + 4, YARD.cabin.z + 1, 2.8, 'Поспать до утра', () => {
       save.dayTime = 0.03;
-      sounds.bird();
       showToast('Доброе утро!');
       commit();
     });

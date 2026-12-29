@@ -113,7 +113,19 @@ export interface Stump {
   cutAt: number;
 }
 
+/** Костёр, который игрок развёл в лесу. */
+export interface Campfire {
+  id: number;
+  x: number;
+  y: number;
+  z: number;
+  size: number;
+  /** Сколько ещё секунд будет гореть. */
+  fuel: number;
+}
+
 interface WorldStore {
+  campfires: Campfire[];
   cutting: CuttingTree[];
   falling: FallingTree[];
   trunks: LyingTrunk[];
@@ -123,7 +135,7 @@ interface WorldStore {
 }
 
 const emptyWorld = (): WorldStore => ({
-  cutting: [], falling: [], trunks: [], loose: [], flying: [], stumps: [],
+  cutting: [], falling: [], trunks: [], loose: [], flying: [], stumps: [], campfires: [],
 });
 
 export const useWorldStore = create<WorldStore>()(emptyWorld);

@@ -8,7 +8,6 @@ import {
   makeGrandpaFace, makeSapling, makeSawDisc, makeShopkeeper, makeYard,
 } from '../game/models/yardModel.ts';
 import { sawmill } from '../game/systems/economy.ts';
-import { burst } from '../game/systems/particles.ts';
 import { player } from '../game/systems/player.ts';
 import { grandpaTree } from '../game/world/forest.ts';
 import { SIGNS, YARD, type SignInfo } from '../game/world/yard.ts';
@@ -35,7 +34,6 @@ export function Yard() {
       ))}
       <Shopkeeper />
       <SawDisc />
-      <Campfire />
       <StandingGrandpaFace />
       {finished && (
         <mesh
@@ -121,26 +119,6 @@ function SawDisc() {
   });
   const { x, z } = YARD.sawmill;
   return <mesh ref={ref} geometry={geometry} material={solidMaterial} position={[x + 0.6, 1.35, z]} castShadow />;
-}
-
-/** Огонь сделан из частиц. */
-function Campfire() {
-  useFrame(({ camera }, delta) => {
-    const { screen } = useGameStore.getState();
-    const near = Math.hypot(camera.position.x, camera.position.z) < 60;
-    if (!near || screen === 'dialog' || Math.random() > delta * 22) return;
-    burst(0, 0.35, 0, {
-      count: 1, color: Math.random() < 0.5 ? 0xffab5e : 0xffd98a, size: 0.13, speed: 1.5,
-      direction: [0, 1, 0], gravity: -1, life: 0.55, spread: 0.2,
-    });
-    if (Math.random() < 0.25) {
-      burst(0, 1.2, 0, {
-        count: 1, color: 0xa9a9a4, size: 0.24, speed: 1.1, direction: [0, 1, 0],
-        gravity: -0.4, life: 2, spread: 0.1, drag: 0.3,
-      });
-    }
-  });
-  return null;
 }
 
 /** Дед смотрит в сторону двора. */

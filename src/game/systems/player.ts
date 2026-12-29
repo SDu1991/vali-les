@@ -187,7 +187,7 @@ export function updateWalking(dt: number): void {
   player.speed = Math.hypot(player.velocityX, player.velocityZ);
   player.walked += player.speed * dt;
   untilStep += player.speed * dt;
-  if (untilStep > 2.1 && !player.airborne) {
+  if (untilStep > (player.sprinting ? 2.9 : 2.2) && !player.airborne) {
     untilStep = 0;
     footstep();
   }
@@ -205,11 +205,14 @@ function avoidQuad(): void {
 }
 
 function footstep(): void {
+  const effort = Math.min(1, player.speed / 9);
   if (groundHeight(player.x, player.z) < WATER_LEVEL) {
-    sounds.step('water');
-    burst(player.x, WATER_LEVEL + 0.05, player.z, { count: 5, color: 0xb6c4b4, speed: 1.5, life: 0.5 });
+    sounds.step('water', effort);
+    burst(player.x, WATER_LEVEL + 0.05, player.z, { count: 5, color: 0xcfe6e2, speed: 1.5, life: 0.5 });
+  } else if (player.y > groundHeight(player.x, player.z) + 0.2) {
+    sounds.step('wood', effort); // Идём по бревну или камню.
   } else {
-    sounds.step(zoneAt(player.x, player.z) === ZONE.north ? 'snow' : 'ground');
+    sounds.step(zoneAt(player.x, player.z) === ZONE.north ? 'snow' : 'ground', effort);
   }
 }
 

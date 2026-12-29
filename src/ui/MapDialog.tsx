@@ -1,6 +1,8 @@
+import Box from '@mui/material/Box';
 import Chip from '@mui/material/Chip';
 import Stack from '@mui/material/Stack';
-import { useEffect, useRef, useState } from 'react';
+import Typography from '@mui/material/Typography';
+import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { NEIGHBOURS } from '../data/neighbours.ts';
 import { PLACES, type PlaceKind } from '../data/places.ts';
 import { SPECIES } from '../data/species.ts';
@@ -72,7 +74,10 @@ function drawPlace(context: CanvasRenderingContext2D, kind: PlaceKind, x: number
 
 type MapMode = 'forests' | 'places';
 
-function drawMap(context: CanvasRenderingContext2D, mode: MapMode): void {
+/** zoom: во сколько раз картинка на экране меньше холста. Подписи увеличиваем, чтобы их можно было прочитать. */
+function drawMap(context: CanvasRenderingContext2D, mode: MapMode, zoom: number): void {
+  const readable = (size: number, onScreen: number): number => Math.round(Math.max(size, onScreen * zoom));
+  const tiny = zoom > 2.4;
   const { save } = session;
   context.drawImage(groundMap, 0, 0, SIZE, SIZE);
   // Пустоши видны рыжими пятнами.
@@ -105,8 +110,8 @@ function drawMap(context: CanvasRenderingContext2D, mode: MapMode): void {
     if (mode === 'places') return;
     const [x, z] = LABELS[i]!;
     const seen = save.seenZones[i];
-    label(seen ? zone.name : 'Неизвестный лес', toPixel(x), toPixel(z), title(32), seen ? '#fff' : '#c9d2cb');
-    if (!seen) return;
+    label(seen ? zone.name : tiny ? '?' : 'Неизвестный лес', toPixel(x), toPixel(z), title(readable(32, 11)), seen ? '#fff' : '#c9d2cb');
+    if (!seen || tiny) return;
     const names = zone.mix
       .filter(([, share]) => share > 0.08)
       .map(([species]) => SPECIES[species]!.name)
@@ -128,7 +133,7 @@ function drawMap(context: CanvasRenderingContext2D, mode: MapMode): void {
     const seen = save.seenPlaces[i] || (place.kind === 'cave' && save.artifacts.minerMap);
     if (!seen && !save.seenZones[zoneAt(place.x, place.z)]) return;
     drawPlace(context, place.kind, toPixel(place.x), toPixel(place.z), Boolean(seen));
-    if (mode === 'places' && seen && place.kind !== 'stand') label(place.name, toPixel(place.x), toPixel(place.z) + (place.kind === 'tower' ? -28 : 44), '600 27px "Rubik Variable", sans-serif', '#ffe3b0');
+    if (mode === 'places' && seen && place.kind !== 'stand') label(place.name, toPixel(place.x), toPixel(place.z) + (place.kind === 'tower' ? -28 : readable(27, 10) + 17), `600 ${readable(27, 10)}px "Rubik Variable", sans-serif`, '#ffe3b0');
   });
   dot(0, 0, colors.leaf, 15);
   label('Двор', toPixel(0), toPixel(-16), title(30), colors.leaf);
@@ -171,8 +176,8 @@ export function MapDialog() {
   return (
     <GameDialog title="Карта леса">
       <Stack direction="row" spacing={1} sx={{ justifyContent: 'center', mb: 1.5 }}>
-        <Chip label="Леса" color={mode === 'forests' ? 'primary' : 'default'} onClick={() => setMode('forests')} />
-        <Chip label="Избы, вышки, пещеры" color={mode === 'places' ? 'primary' : 'default'} onClick={() => setMode('places')} />
+        <Chip sx={{ height: 40, borderRadius: 5 }} label="Леса" color={mode === 'forests' ? 'primary' : 'default'} onClick={() => setMode('forests')} />
+        <Chip sx={{ height: 40, borderRadius: 5 }} label="Избы, вышки, пещеры" color={mode === 'places' ? 'primary' : 'default'} onClick={() => setMode('places')} />
       </Stack>
       <MapCanvas mode={mode} />
     </GameDialog>
@@ -182,14 +187,42 @@ export function MapDialog() {
 /** Отдельный компонент нужен, чтобы рисовать уже после того, как окно MUI появилось на странице. */
 function MapCanvas({ mode }: { mode: MapMode }) {
   const ref = useRef<HTMLCanvasElement>(null);
+  const frame = useRef<HTMLDivElement>(null);
+  const [near, setNear] = useState(false);
+
+  /** Нажатие приближает место под пальцем, второе показывает всю карту. */
+  const toggle = (event: MouseEvent<HTMLCanvasElement>): void => {
+    const box = event.currentTarget.getBoundingClientRect();
+    const x = (event.clientX - box.left) / box.width;
+    const y = (event.clientY - box.top) / box.height;
+    setNear(!near);
+    requestAnimationFrame(() => {
+      const view = frame.current;
+      if (view) view.scrollTo(x * view.scrollWidth - view.clientWidth / 2, y * view.scrollHeight - view.clientHeight / 2);
+    });
+  };
+
   useEffect(() => {
     const context = ref.current?.getContext('2d');
-    if (context) drawMap(context, mode);
-  }, [mode]);
+    if (context) drawMap(context, mode, SIZE / Math.max(1, ref.current!.clientWidth));
+  }, [mode, near]);
   return (
-    <canvas
-      ref={ref} width={SIZE} height={SIZE} aria-label="Карта леса"
-      style={{ width: '100%', maxWidth: 640, display: 'block', margin: 'auto', borderRadius: 14 }}
-    />
+    <>
+      <Box
+        ref={frame}
+        sx={{
+          width: '100%', maxWidth: 'min(640px, max(300px, calc(100dvh - 170px)))', aspectRatio: '1', mx: 'auto', overflow: near ? 'auto' : 'hidden',
+          borderRadius: '14px', overscrollBehavior: 'contain', touchAction: near ? 'pan-x pan-y' : 'manipulation',
+        }}
+      >
+        <canvas
+          ref={ref} width={SIZE} height={SIZE} aria-label="Карта леса" onClick={toggle}
+          style={{ width: near ? '240%' : '100%', display: 'block', cursor: near ? 'zoom-out' : 'zoom-in' }}
+        />
+      </Box>
+      <Typography variant="body2" sx={{ textAlign: 'center', mt: 1, color: 'text.secondary' }}>
+        {near ? 'Нажми ещё раз, чтобы увидеть всю карту' : 'Нажми на карту, чтобы приблизить'}
+      </Typography>
+    </>
   );
 }

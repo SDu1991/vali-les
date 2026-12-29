@@ -27,11 +27,11 @@ const pulse = keyframes`
 `;
 
 /** Колечки: здоровье, еда, вода, силы, тепло и бодрость. */
-export function Vitals() {
+export function Vitals({ compact = false }: { compact?: boolean }) {
   const vitals = useGameStore((s) => s.vitals);
   if (!vitals) return null;
   return (
-    <Stack direction="row" spacing={0.6}>
+    <Stack direction="row" spacing={compact ? 0.45 : 0.6}>
       {GAUGES.map(({ id, name, color, Icon }) => {
         const value = vitals[id];
         const low = value < LOW;
@@ -39,7 +39,7 @@ export function Vitals() {
           <Box
             key={id} role="meter" aria-label={name} aria-valuenow={value} title={`${name}: ${value}`}
             sx={{
-              width: 38, height: 38, '@media (max-width: 600px)': { width: 33, height: 33 }, borderRadius: '50%', display: 'grid', placeItems: 'center',
+              width: compact ? 32 : 38, height: compact ? 32 : 38, ...(compact && { '@media (max-width: 340px), (max-height: 340px)': { width: 28, height: 28 } }), borderRadius: '50%', display: 'grid', placeItems: 'center',
               animation: low ? `${pulse} 0.9s ease-in-out infinite` : 'none',
             }}
             style={{ background: `conic-gradient(${low ? '#ff6f61' : color} ${value * 3.6}deg, rgba(43, 70, 60, 0.7) 0)` }}
@@ -62,7 +62,7 @@ export function VitalAlerts() {
   const alerts = [bleeding && 'Рана', poisoned && 'Отравлен', cold && 'Холодно'].filter(Boolean);
   if (!alerts.length) return null;
   return (
-    <Stack direction="row" spacing={0.5}>
+    <Stack data-ui="тревоги" direction="row" sx={{ flexWrap: 'wrap', gap: 0.5 }}>
       {alerts.map((text) => (
         <Typography key={String(text)} sx={{ bgcolor: '#d9574a', borderRadius: 1, px: 1, py: 0.4, fontSize: 13, fontWeight: 700 }}>
           {text}

@@ -15,6 +15,7 @@ const LENGTH = 2 * Math.PI * RADIUS;
 export function Crosshair() {
   const riding = useGameStore((s) => s.hud.riding);
   const target = useGameStore((s) => s.target);
+  const touch = useGameStore((s) => s.touch);
   const ring = useRef<SVGCircleElement>(null);
 
   // Кольцо меняется каждый кадр, поэтому правим SVG напрямую, без перерисовки React.
@@ -42,10 +43,13 @@ export function Crosshair() {
       </svg>
       {target && (
         <Box
+          data-ui="target"
           sx={{
-            position: 'absolute', top: 38, left: 0, transform: 'translateX(-50%)',
-            bgcolor: colors.glass, borderRadius: 1, px: 1.6, py: 0.8,
+            position: 'absolute', top: touch ? 30 : 38, left: 0, transform: 'translateX(-50%)',
+            bgcolor: colors.glass, borderRadius: 1, px: touch ? 1.1 : 1.6, py: touch ? 0.35 : 0.8,
             textAlign: 'center', whiteSpace: 'nowrap',
+            // На телефоне подпись мельче: под ней кнопка действия.
+            ...(touch && { '& h3': { fontSize: 14, lineHeight: 1.2 }, '& p': { fontSize: 12, lineHeight: 1.2 } }),
           }}
         >
           <Typography variant="h3" sx={{ fontSize: 17 }}>{target.title}</Typography>

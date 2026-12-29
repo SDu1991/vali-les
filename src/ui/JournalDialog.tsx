@@ -13,7 +13,7 @@ import { WORMS } from '../data/worms.ts';
 import { euro } from '../format.ts';
 import type { SaveData } from '../store/save.ts';
 import { useGameStore } from '../store/gameStore.ts';
-import { CardGrid, Meters, WoodSwatch } from './CardGrid.tsx';
+import { CardGrid, Meters, WoodSwatch, compactCard } from './CardGrid.tsx';
 import { ForestReport } from './ForestReport.tsx';
 import { GameDialog, Speech } from './GameDialog.tsx';
 import { StatGrid } from './StatGrid.tsx';
@@ -81,7 +81,7 @@ function AnimalsList({ save }: { save: SaveData }) {
       {ANIMALS.map((animal, i) => {
         const homes = animal.homes.map(([zone]) => ZONES[zone]!.name).join(', ');
         return save.seenAnimals[i] ? (
-          <Card key={animal.id}>
+          <Card key={animal.id} sx={compactCard}>
             <CardMedia
               component="img" image={images[`animal${i}`]} alt=""
               sx={{ height: 120, objectFit: 'contain', bgcolor: '#f6e8cc' }}
@@ -110,7 +110,7 @@ function WormsList({ save }: { save: SaveData }) {
       <CardGrid>
         {WORMS.map(({ id, name, description, verdict, edible, treasure }) =>
           save.worms[id] ? (
-            <Card key={id}>
+            <Card key={id} sx={compactCard}>
               <CardMedia component="img" image={images[id]} alt="" sx={{ height: 110, objectFit: 'contain', bgcolor: '#f6e8cc' }} />
               <CardContent>
                 <Typography variant="h3" gutterBottom>{name}</Typography>
@@ -138,7 +138,7 @@ function ArtifactsList({ save }: { save: SaveData }) {
       <CardGrid>
         {ARTIFACTS.map(({ id, name, effect, description, hint }) =>
           save.artifacts[id] ? (
-            <Card key={id}>
+            <Card key={id} sx={compactCard}>
               <CardMedia component="img" image={images[id]} alt="" sx={{ height: 110, objectFit: 'contain', bgcolor: '#f6e8cc' }} />
               <CardContent>
                 <Typography variant="h3" gutterBottom>{name}</Typography>

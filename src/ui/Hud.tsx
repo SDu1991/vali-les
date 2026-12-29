@@ -1,27 +1,24 @@
-import BackpackIcon from '@mui/icons-material/Backpack';
-import MenuBookIcon from '@mui/icons-material/MenuBook';
-import PauseIcon from '@mui/icons-material/Pause';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
-import IconButton from '@mui/material/IconButton';
 import LinearProgress from '@mui/material/LinearProgress';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import type { SxProps, Theme } from '@mui/material/styles';
 import { WHEELBARROW_CAPACITY } from '../data/gear.ts';
 import { euro } from '../format.ts';
-import { openDialog, pause, runAction } from '../game/systems/game.ts';
+import { runAction } from '../game/systems/game.ts';
 import { useGameStore } from '../store/gameStore.ts';
 import { colors } from '../theme.ts';
 import { Banner, Hurt, Toasts } from './Messages.tsx';
 import { Crosshair } from './Crosshair.tsx';
 import { GoalMarker } from './GoalMarker.tsx';
 import { Minimap } from './Minimap.tsx';
-import { TouchControls } from './TouchControls.tsx';
+import { MenuButtons } from './HudButtons.tsx';
+import { MobileHud } from './MobileHud.tsx';
 import { Blackout, DrowsyVignette, VitalAlerts, Vitals, WeakVignette } from './Vitals.tsx';
 import { useAnimatedNumber } from './useAnimatedNumber.ts';
 
-/** Телефон, повёрнутый набок: места по высоте мало. */
+/** Низкое окно: места по высоте мало. */
 const LOW_SCREEN = '@media (max-height: 480px)';
 
 const glass: SxProps<Theme> = { bgcolor: colors.glass, borderRadius: 1 };
@@ -31,7 +28,23 @@ export function Hud() {
   const touch = useGameStore((s) => s.touch);
   return (
     <>
-      {touch && <TouchControls />}
+      {touch ? <MobileHud /> : <DesktopHud />}
+      <Crosshair />
+      <GoalMarker />
+      <PointerHint />
+      <Banner />
+      <Hurt />
+      <WeakVignette />
+      <DrowsyVignette />
+      <Blackout />
+    </>
+  );
+}
+
+/** Компьютер: панели по углам, полоски внизу посередине. */
+function DesktopHud() {
+  return (
+    <>
       <Box
         sx={{
           position: 'fixed', pointerEvents: 'none', '& button': { pointerEvents: 'auto' },
@@ -47,39 +60,21 @@ export function Hud() {
             <VitalAlerts />
           </Stack>
           <Vitals />
-          {touch && <Bars vertical />}
           <Goal />
         </Stack>
 
         <Stack spacing={1} sx={{ position: 'absolute', top: 0, right: 0, alignItems: 'flex-end' }}>
           <Minimap />
           <ZoneName />
-          <Stack
-            direction="row" spacing={1}
-            sx={{ [LOW_SCREEN]: { position: 'absolute', top: 0, right: 100, m: '0 !important' } }}
-          >
-            <HudButton label="Рюкзак" onClick={() => openDialog('backpack')}><BackpackIcon /></HudButton>
-            <HudButton label="Журнал" onClick={() => openDialog('journal')}><MenuBookIcon /></HudButton>
-            <HudButton label="Пауза" onClick={pause}><PauseIcon /></HudButton>
-          </Stack>
+          <MenuButtons />
         </Stack>
 
-        {!touch && (
-          <Box sx={{ position: 'absolute', bottom: 0, left: '50%', transform: 'translateX(-50%)' }}>
-            <Bars />
-          </Box>
-        )}
+        <Box sx={{ position: 'absolute', bottom: 0, left: '50%', transform: 'translateX(-50%)' }}>
+          <Bars />
+        </Box>
         <ActionButton />
       </Box>
-      <Crosshair />
-      <GoalMarker />
-      <PointerHint />
       <Toasts />
-      <Banner />
-      <Hurt />
-      <WeakVignette />
-      <DrowsyVignette />
-      <Blackout />
     </>
   );
 }
@@ -118,15 +113,12 @@ function ZoneName() {
   );
 }
 
-function Bars({ vertical = false }: { vertical?: boolean }) {
+function Bars() {
   const hud = useGameStore((s) => s.hud);
   return (
     <Box
       sx={{
-        display: 'grid', gap: 1,
-        gridTemplateColumns: vertical ? '1fr' : '1fr 1fr',
-        width: vertical ? 'min(210px, 100%)' : 'min(420px, 50vw)',
-        [LOW_SCREEN]: vertical ? { gridTemplateColumns: '1fr 1fr', width: 290 } : {},
+        display: 'grid', gap: 1, gridTemplateColumns: '1fr 1fr', width: 'min(420px, 50vw)',
       }}
     >
       {hud.cartWeight === null ? (
@@ -172,42 +164,18 @@ function Bar({ name, value, level, color, alarm = false }: BarProps) {
   );
 }
 
-interface HudButtonProps {
-  label: string;
-  onClick: () => void;
-  children: React.ReactNode;
-}
-
-function HudButton({ label, onClick, children }: HudButtonProps) {
-  return (
-    <IconButton
-      aria-label={label} onClick={onClick} tabIndex={-1}
-      sx={{ ...glass, width: 44, height: 44, '&:hover': { bgcolor: colors.firLight } }}
-    >
-      {children}
-    </IconButton>
-  );
-}
-
 function ActionButton() {
   const action = useGameStore((s) => s.action);
-  const touch = useGameStore((s) => s.touch);
   if (!action) return null;
   return (
     <Button
       variant="contained" onClick={runAction} tabIndex={-1}
       sx={{
         position: 'absolute', left: '50%', transform: 'translateX(-50%)', whiteSpace: 'nowrap',
-        bottom: touch ? 208 : 82, px: 2.5, fontSize: 17,
-        // На низком экране кнопка опускается между джойстиком и кнопкой удара.
-        [LOW_SCREEN]: touch ? { bottom: 6 } : {},
+        bottom: 82, px: 2.5, fontSize: 17,
       }}
     >
-      {!touch && (
-        <Box component="kbd" sx={{ font: 'inherit', bgcolor: 'rgba(0,0,0,.2)', borderRadius: '6px', px: 1, mr: 1 }}>
-          E
-        </Box>
-      )}
+      <Box component="kbd" sx={{ font: 'inherit', bgcolor: 'rgba(0,0,0,.2)', borderRadius: '6px', px: 1, mr: 1 }}>E</Box>
       {action}
     </Button>
   );

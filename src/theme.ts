@@ -35,7 +35,10 @@ export const theme = createTheme({
     MuiCssBaseline: {
       styleOverrides: {
         'html, body, #root': { height: '100%', overflow: 'hidden' },
-        body: { userSelect: 'none', overscrollBehavior: 'none', touchAction: 'none' },
+        body: {
+          userSelect: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none', WebkitTapHighlightColor: 'transparent',
+          overscrollBehavior: 'none', touchAction: 'none',
+        },
       },
     },
     MuiButton: {

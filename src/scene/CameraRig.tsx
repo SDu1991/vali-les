@@ -11,6 +11,7 @@ import { quad } from '../game/systems/quad.ts';
 import { guide } from '../game/systems/hud.ts';
 import { useFrameStore, useGameStore } from '../store/gameStore.ts';
 import { cave } from '../game/systems/caves.ts';
+import { hudLayout } from '../ui/hudLayout.ts';
 import { setDeep, updateView } from './view.ts';
 import { FRAME_ORDER } from './frameOrder.ts';
 
@@ -104,7 +105,9 @@ function placeGoalMarker(camera: PerspectiveCamera, width: number, height: numbe
     marker: {
       visible: true,
       x: Math.min(width - 60, Math.max(60, x)),
-      y: Math.min(height * 0.66, Math.max(150, y)),
+      // На телефоне метка держится между верхними панелями и кнопками.
+      y: useGameStore.getState().touch
+        ? Math.min(hudLayout.bottom - 22, Math.max(hudLayout.top + 22, y)) : Math.min(height * 0.66, Math.max(150, y)),
       text: `${place.name}, ${Math.round(distance)} м`,
     },
   });

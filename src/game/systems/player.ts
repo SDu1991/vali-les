@@ -26,7 +26,7 @@ const EYE_HEIGHT = 1.68;
 const BODY_RADIUS = 0.34;
 
 export const player = {
-  x: 0, y: 0, z: 9,
+  x: 0.6, y: 0, z: 9,
   /** Поворот головы: 0 смотрит на север (−z). */
   yaw: 0,
   pitch: -0.03,
@@ -56,7 +56,7 @@ export const player = {
 let untilStep = 0;
 
 /** y нужен, если игрок сохранился в пещере: тогда пол ищем там, а не на вершине горы. */
-export function resetPlayer(x = 0, z = 9, yaw = 0, y?: number): void {
+export function resetPlayer(x = 0.6, z = 9, yaw = 0, y?: number): void {
   Object.assign(player, {
     x, z, yaw, y: y === undefined ? groundHeight(x, z) : floorAt(x, y, z), pitch: -0.03, velocityX: 0, velocityY: 0, velocityZ: 0,
     knockX: 0, knockZ: 0, airborne: false, shake: 0, roll: 0,

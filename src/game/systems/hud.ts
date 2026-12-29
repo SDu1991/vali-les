@@ -74,7 +74,7 @@ function readHud(): HudState {
     tool: isRifle ? 'rifle' : saw ? 'saw' : 'axe',
     toolName: isRifle ? 'Патроны' : saw ? 'Бензин' : 'Острота',
     toolLevel: isRifle ? save.chambers / RIFLE.barrels : saw ? save.fuel / saw.tank : save.sharpness / 100,
-    toolLabel: isRifle ? `${save.chambers}, запас ${save.supplies.cartridges ?? 0}` : saw ? `${Math.ceil(save.fuel)} с${canister}` : `${Math.ceil(save.sharpness)}%`,
+    toolLabel: isRifle ? `${save.chambers} + ${save.supplies.cartridges ?? 0}` : saw ? `${Math.ceil(save.fuel)} с${canister}` : `${Math.ceil(save.sharpness)}%`,
     weight: cargoWeight(save.inventory),
     capacity: BAGS[save.bag]!.capacity,
     zone: cave.inside ? 'Пещеры' : ZONES[currentZone.index]!.name,

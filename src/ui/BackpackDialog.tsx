@@ -15,7 +15,7 @@ import { closeDialog } from '../game/systems/game.ts';
 import { campfireProblem, changeClothes, drinkFlask, effectText, makeCampfireHere, useSupply as consume } from '../game/systems/survival.ts';
 import { cargoWeight, type SaveData } from '../store/save.ts';
 import { useGameStore } from '../store/gameStore.ts';
-import { CardGrid, WoodSwatch } from './CardGrid.tsx';
+import { CardGrid, WoodSwatch, compactCard } from './CardGrid.tsx';
 import { GameDialog, Speech } from './GameDialog.tsx';
 
 /** Рюкзак: припасы, фляга, костёр и брёвна. */
@@ -104,7 +104,7 @@ interface ItemProps {
 function Item({ image, title, text, effect, button }: ItemProps): ReactNode {
   const picture = useGameStore((s) => s.thumbnails[image]);
   return (
-    <Card sx={{ display: 'flex', flexDirection: 'column' }}>
+    <Card sx={compactCard}>
       {picture && <CardMedia component="img" image={picture} alt="" sx={{ height: 84, objectFit: 'contain', bgcolor: '#f6e8cc' }} />}
       <CardContent sx={{ flex: 1, pb: 0.5 }}>
         <Typography variant="h3" gutterBottom>{title}</Typography>

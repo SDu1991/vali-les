@@ -15,7 +15,7 @@ import { pick } from '../game/core/math.ts';
 import { buy, itemPrice, type ShopItem } from '../game/systems/economy.ts';
 import type { SaveData } from '../store/save.ts';
 import { useGameStore } from '../store/gameStore.ts';
-import { CardGrid, Meters, type Meter } from './CardGrid.tsx';
+import { CardGrid, Meters, compactCard, type Meter } from './CardGrid.tsx';
 import { GameDialog, Speech } from './GameDialog.tsx';
 
 const TABS = ['Топоры', 'Бензопилы', 'Снаряжение', 'Одежда', 'Припасы', 'Техника'];
@@ -144,7 +144,7 @@ function ProductCard({ product, money, onBuy }: ProductCardProps) {
   const image = useGameStore((s) => s.thumbnails[product.image]);
   const missing = itemPrice(product.item) - money;
   return (
-    <Card sx={{ display: 'flex', flexDirection: 'column' }}>
+    <Card sx={compactCard}>
       {image && <CardMedia component="img" image={image} alt="" sx={{ height: 112, objectFit: 'contain', bgcolor: '#f6e8cc' }} />}
       <CardContent sx={{ flex: 1, pb: 0.5 }}>
         <Typography variant="h3" gutterBottom>{product.name}</Typography>

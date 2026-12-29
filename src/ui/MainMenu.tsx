@@ -1,4 +1,7 @@
 import FavoriteIcon from '@mui/icons-material/Favorite';
+import FullscreenIcon from '@mui/icons-material/Fullscreen';
+import FullscreenExitIcon from '@mui/icons-material/FullscreenExit';
+import InstallMobileIcon from '@mui/icons-material/InstallMobile';
 import VolumeOffIcon from '@mui/icons-material/VolumeOff';
 import VolumeUpIcon from '@mui/icons-material/VolumeUp';
 import Box from '@mui/material/Box';
@@ -9,6 +12,7 @@ import { useEffect, useState } from 'react';
 import { play, restart, toggleSound, toggleSurvival } from '../game/systems/game.ts';
 import { useGameStore } from '../store/gameStore.ts';
 import { colors } from '../theme.ts';
+import { install, toggleFullscreen, useApp } from './installApp.ts';
 
 const CONTROLS = [
   ['WASD', 'ходить'], ['Мышь', 'смотреть'], ['ЛКМ', 'рубить, можно держать'], ['E', 'действие'],
@@ -20,6 +24,7 @@ const CONTROLS = [
 
 export function MainMenu() {
   const touch = useGameStore((s) => s.touch);
+  const app = useApp();
   const survival = useGameStore((s) => s.save.survival);
   const muted = useGameStore((s) => s.save.muted);
   const started = useGameStore((s) => s.save.stats.seconds > 5);
@@ -29,14 +34,15 @@ export function MainMenu() {
       spacing={2}
       sx={{
         position: 'fixed', inset: 0, justifyContent: 'flex-end', alignItems: 'flex-start',
-        px: 'max(24px, 5vw)', pt: 3, pb: 'calc(30px + env(safe-area-inset-bottom, 0px))',
+        px: 'max(20px, 5vw)', pt: 3, overflowY: 'auto', touchAction: 'pan-y',
+        '& > :first-of-type': { mt: 'auto' }, pb: 'calc(30px + env(safe-area-inset-bottom, 0px))',
         background:
           'linear-gradient(0deg, rgba(43,70,60,.92), rgba(43,70,60,.45) 42%, transparent 75%)',
       }}
     >
       <Typography
         variant="h1"
-        sx={{ fontSize: 'clamp(54px, 13vw, 128px)', textShadow: `0 5px 0 ${colors.saw}` }}
+        sx={{ fontSize: 'clamp(44px, min(13vw, 21vh), 128px)', textShadow: `0 5px 0 ${colors.saw}` }}
       >
         Вали лес!
       </Typography>
@@ -58,8 +64,26 @@ export function MainMenu() {
         <Button variant="contained" size="large" onClick={toggleSurvival} startIcon={<FavoriteIcon />} sx={secondaryButton}>
           {survival ? 'Выживание включено' : 'Спокойный режим'}
         </Button>
+        {touch && app.canFullscreen && (
+          <Button
+            variant="contained" size="large" onClick={toggleFullscreen} sx={secondaryButton}
+            startIcon={app.isFullscreen ? <FullscreenExitIcon /> : <FullscreenIcon />}
+          >
+            {app.isFullscreen ? 'Обычный экран' : 'Во весь экран'}
+          </Button>
+        )}
+        {app.canInstall && (
+          <Button variant="contained" size="large" onClick={() => void install()} startIcon={<InstallMobileIcon />} sx={secondaryButton}>
+            Установить игру
+          </Button>
+        )}
         {started && <RestartButton />}
       </Stack>
+      {touch && app.appleHint && (
+        <Typography variant="body2">
+          Чтобы играть как в приложении: «Поделиться», потом «На экран Домой».
+        </Typography>
+      )}
       {!touch && (
         <Stack direction="row" sx={{ flexWrap: 'wrap', columnGap: 2, rowGap: 0.5 }}>
           {CONTROLS.map(([key, meaning]) => (

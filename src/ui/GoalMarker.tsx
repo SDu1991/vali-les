@@ -20,7 +20,7 @@ export function GoalMarker() {
 
   return (
     <Box
-      ref={ref}
+      ref={ref} data-ui="marker"
       sx={{
         position: 'fixed', left: 0, top: 0, visibility: 'hidden', pointerEvents: 'none',
         bgcolor: 'secondary.main', color: 'secondary.contrastText', borderRadius: '9px',

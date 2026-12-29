@@ -133,7 +133,8 @@ function drawArrow(context: CanvasRenderingContext2D): void {
   context.stroke();
 }
 
-export function Minimap() {
+/** size: сторона круга, lowSize: она же на низком экране, px. */
+export function Minimap({ size = 112, lowSize = 90 }: { size?: number; lowSize?: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const playing = useGameStore((s) => s.screen === 'play');
 
@@ -150,9 +151,9 @@ export function Minimap() {
       component="button" type="button" aria-label="Открыть карту" tabIndex={-1}
       onClick={() => openDialog('map')}
       sx={{
-        width: 112, height: 112, p: 0, borderRadius: '50%', overflow: 'hidden', cursor: 'pointer',
+        width: size, height: size, p: 0, borderRadius: '50%', overflow: 'hidden', cursor: 'pointer',
         border: `3px solid ${colors.fir}`, bgcolor: colors.fir,
-        '@media (max-width: 600px), (max-height: 480px)': { width: 90, height: 90 },
+        '@media (max-height: 480px), (max-width: 319px)': { width: lowSize, height: lowSize },
       }}
     >
       <canvas ref={ref} width={SIZE} height={SIZE} style={{ width: '100%', height: '100%', display: 'block' }} />

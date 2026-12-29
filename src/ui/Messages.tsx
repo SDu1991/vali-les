@@ -15,23 +15,25 @@ const toastStyle: Record<ToastKind, object> = {
   warn: { bgcolor: 'primary.main', color: 'primary.contrastText', fontWeight: 700 },
 };
 
-/** Короткие сообщения вверху экрана. */
+/** Короткие сообщения вверху экрана: на компьютере висят посередине. */
 export function Toasts() {
-  const toasts = useGameStore((s) => s.toasts);
-  const touch = useGameStore((s) => s.touch);
   return (
-    <Stack
-      spacing={0.75} aria-live="polite"
-      sx={{
-        position: 'fixed', left: '50%', top: '13%', transform: 'translateX(-50%)',
-        width: 'min(88vw, 460px)', alignItems: 'center', pointerEvents: 'none',
-        '@media (orientation: portrait)': touch ? { top: 345 } : {},
-      }}
-    >
-      {toasts.map((toast) => (
+    <Box sx={{ position: 'fixed', left: '50%', top: '13%', transform: 'translateX(-50%)', width: 'min(88vw, 460px)', pointerEvents: 'none' }}>
+      <ToastList />
+    </Box>
+  );
+}
+
+/** Сам список. limit: сколько последних сообщений помещается. */
+export function ToastList({ limit = 4 }: { limit?: number }) {
+  const toasts = useGameStore((s) => s.toasts);
+  return (
+    <Stack spacing={0.75} aria-live="polite" sx={{ alignItems: 'center', '@media (max-height: 780px)': { '& > *:not(:last-child)': { display: limit < 4 ? 'none' : 'block' } } }}>
+      {toasts.slice(-limit).map((toast) => (
         <Typography
-          key={toast.id}
+          key={toast.id} data-ui="сообщение"
           sx={{
+            ...(limit < 4 && { fontSize: 14, lineHeight: 1.3 }),
             bgcolor: colors.glass, borderRadius: 1, px: 1.75, py: 0.9, textAlign: 'center',
             animation: `${appear} 0.25s ease-out`, ...toastStyle[toast.kind],
           }}
@@ -59,7 +61,7 @@ export function Banner() {
       key={banner.id} variant="h1"
       sx={{
         position: 'fixed', left: '50%', top: '32%', fontSize: 'clamp(34px, 9vw, 76px)',
-        color: 'secondary.main', whiteSpace: 'nowrap', opacity: 0, pointerEvents: 'none',
+        color: 'secondary.main', width: 'max-content', maxWidth: '94vw', textAlign: 'center', textWrap: 'balance', opacity: 0, pointerEvents: 'none',
         WebkitTextStroke: `6px ${colors.fir}`, paintOrder: 'stroke fill',
         animation: `${pop} 1.1s ease-out`,
       }}

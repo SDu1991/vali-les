@@ -132,8 +132,10 @@ function Hands({ portrait, lens }: { portrait: boolean; lens: PerspectiveCamera 
     const { pose, targets, turns } = motion;
     // На узком экране инструмент ближе к середине. Руль и тачка стоят в мире, их не сдвигаем.
     const squeeze = portrait && !quad.riding && !cart.held;
-    rig.current.scale.setScalar(squeeze ? 0.84 : 1);
-    rig.current.position.x = squeeze ? -0.13 : 0;
+    // Прицеливаясь, ружьё стоит точно по центру, поэтому сдвиг убираем.
+    const shift = squeeze ? 1 - (held.tool === 'rifle' ? rifle.aim : 0) : 0;
+    rig.current.scale.setScalar(1 - shift * 0.16);
+    rig.current.position.x = shift * -0.13;
 
     tool.current.visible = !quad.riding && !cart.held;
     tool.current.position.copy(pose.position);

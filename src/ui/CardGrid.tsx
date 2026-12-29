@@ -53,3 +53,15 @@ export function WoodSwatch({ color }: { color: number }) {
     />
   );
 }
+
+/** На узком экране картинка встаёт слева от текста: за раз видно вдвое больше карточек. */
+export const compactCard = {
+  display: 'flex', flexDirection: 'column',
+  '@media (max-width: 600px)': {
+    display: 'grid', gridTemplateColumns: '112px minmax(0, 1fr)',
+    '& > .MuiCardMedia-root': { gridRow: '1 / span 2', height: '100%', minHeight: 96, p: 0.5 },
+    '& > .MuiCardContent-root': { p: 1.5, pb: 0.5, gridColumn: 2 },
+    '& > .MuiCardContent-root:last-child': { pb: 1.5 },
+    '& > .MuiCardActions-root': { p: 1, gridColumn: 2 },
+  },
+} as const;

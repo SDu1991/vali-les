@@ -73,6 +73,10 @@ export function bindInput(
   }, options);
   window.addEventListener('keyup', (event) => input.keys.delete(event.code), options);
   window.addEventListener('blur', resetInput, options);
+  // Телефон свернул игру или погас экран: пауза и сохранение.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && isPlaying()) handlers.onPause();
+  }, options);
 
   document.addEventListener('pointerlockchange', () => {
     const nowLocked = document.pointerLockElement === element;

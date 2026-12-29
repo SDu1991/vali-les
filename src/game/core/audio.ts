@@ -321,6 +321,11 @@ export const sounds = {
       if (Math.random() < 0.09) playSample(TWIGS, { volume: 0.32, rate: 1.1 });
     }
   },
+  door: (open: boolean, place: Place) => playSample(open ? ['doorOpen_000', 'doorOpen_001'] : ['doorClose_000', 'doorClose_001'], { volume: 0.9, place }),
+  chest(place: Place) {
+    playSample('creak1', { volume: 0.5, rate: 1.3, place });
+    playSample(LEAVES, { volume: 0.4, delay: 0.25, place });
+  },
   rustle: (place: Place | null = null) => playSample(LEAVES, { volume: 0.7, vary: 0.2, place }),
   grind: () => times(6, (i) =>
     noise({ duration: 0.22, from: 3800, to: 5200, volume: 0.16, q: 4, delay: i * 0.2 })),

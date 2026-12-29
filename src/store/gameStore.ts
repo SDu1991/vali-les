@@ -129,7 +129,7 @@ export function showToast(text: string, kind: ToastKind = 'info'): void {
   useGameStore.setState((s) => ({ toasts: [...s.toasts.slice(-3), { id, text, kind }] }));
   setTimeout(() => {
     useGameStore.setState((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }));
-  }, 2600);
+  }, 2200 + text.length * 35); // Длинное читать дольше.
 }
 
 export function showBanner(text: string): void {

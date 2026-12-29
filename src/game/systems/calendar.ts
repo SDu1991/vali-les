@@ -8,13 +8,13 @@ import { session } from './session.ts';
 /** Календарь: сутки складываются в сезоны, а сезон меняет вид леса и правила рубки. */
 
 /** Сколько суток прошло с начала игры, с долями. */
-export const today = (): number => session.save.day + session.save.dayTime;
+export const today = (): number => session.save.days + session.save.dayTime;
 
-const seasonIndex = (): number => Math.floor(session.save.day / SEASON_DAYS) % SEASONS.length;
+const seasonIndex = (): number => Math.floor(session.save.days / SEASON_DAYS) % SEASONS.length;
 export const currentSeason = (): Season => SEASONS[seasonIndex()]!;
 
 /** Сколько суток осталось до следующего сезона, считая сегодняшние. */
-export const daysLeft = (): number => SEASON_DAYS - (session.save.day % SEASON_DAYS);
+export const daysLeft = (): number => SEASON_DAYS - (session.save.days % SEASON_DAYS);
 export const nextSeason = (): Season => SEASONS[(seasonIndex() + 1) % SEASONS.length]!;
 
 let shown: Season | null = null;

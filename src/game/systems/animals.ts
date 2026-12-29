@@ -1,3 +1,4 @@
+import { isOutOfReach } from './buildings.ts';
 import { ANIMALS, type AnimalKind } from '../../data/animals.ts';
 import { showToast } from '../../store/gameStore.ts';
 import { TAU, approach, clamp, pick, randomRange, seededRandom } from '../core/math.ts';
@@ -13,7 +14,7 @@ import { burst } from './particles.ts';
 import { hurtPlayer, isSurvivalOn } from './survival.ts';
 import { collide, eyePosition, lookDirection, player } from './player.ts';
 import { quad } from './quad.ts';
-import { commit, isSawInHands, session } from './session.ts';
+import { commit, hasArtifact, isSawInHands, session } from './session.ts';
 import { sounds } from '../core/audio.ts';
 
 /** Поведение зверей: гуляют, щиплют траву, убегают от шума, а хищники нападают. */
@@ -240,7 +241,7 @@ function fight(animal: Animal, distance: number, dt: number): void {
   const fire = nearestFire(animal.x, animal.z);
   const safe =
     quad.riding || Math.hypot(player.x, player.z) < SAFE_YARD || distanceToFire() < FIRE_FEAR - 1.5 ||
-    waterDepth(player.x, player.z) > 0.6;
+    waterDepth(player.x, player.z) > 0.6 || isOutOfReach();
   // Раненый хищник спасается, а кабан и медведь дерутся до конца.
   const scared = kind.temper === 'hunter' && animal.health < kind.health! * 0.28;
 
@@ -256,7 +257,7 @@ function fight(animal: Animal, distance: number, dt: number): void {
   }
   if (hunting || safe || scared) return;
 
-  const sight = (kind.sight ?? 0) * (1 + daylight.night * 0.5);
+  const sight = (kind.sight ?? 0) * (1 + daylight.night * 0.5) * (hasArtifact('wolfCharm') ? 0.5 : 1);
   // Кабан и медведь терпят, пока к ним не подойдут вплотную.
   const crowded = kind.temper === 'guard' && distance < kind.radius + 2.2 && animal.mood === 'watch' && animal.timer < -1.6;
   if (crowded) animal.anger = 9;
@@ -336,7 +337,7 @@ function attack(animal: Animal, distance: number, toPlayer: number, dt: number):
 export function hitAnimal(animal: Animal, damage: number, isSaw = false): void {
   if (animal.mood === 'dead') return;
   const { kind } = animal;
-  animal.health -= damage;
+  animal.health -= damage * (hasArtifact('bearClaw') ? 1.33 : 1);
   const fresh = clock.time - animal.hitAt > 0.25;
   animal.hitAt = clock.time;
   const distance = Math.hypot(animal.x - player.x, animal.z - player.z) || 1;

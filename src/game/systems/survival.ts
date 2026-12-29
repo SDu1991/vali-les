@@ -15,6 +15,7 @@ import type { Plant } from '../world/undergrowth.ts';
 import { pickPlant } from '../world/undergrowth.ts';
 import { YARD } from '../world/yard.ts';
 import { returnAnimalsHome } from './animals.ts';
+import { shelter } from './buildings.ts';
 import { currentSeason } from './calendar.ts';
 import { daylight } from './daylight.ts';
 import { startGesture } from './gestures.ts';
@@ -23,7 +24,7 @@ import { launch } from './logs.ts';
 import { burst } from './particles.ts';
 import { addShake, player, resetPlayer } from './player.ts';
 import { quad } from './quad.ts';
-import { commit, isSawInHands, session } from './session.ts';
+import { commit, hasArtifact, isSawInHands, session } from './session.ts';
 import { releaseCart } from './wheelbarrow.ts';
 import { currentZone } from './zones.ts';
 
@@ -70,18 +71,19 @@ export function updateSurvival(dt: number): void {
   const running = player.sprinting && player.speed > 5 && !quad.riding;
 
   change('food', (-100 / HUNGER_SECONDS) * (running ? 1.7 : 1) * dt);
-  change('water', (-100 / THIRST_SECONDS) * (running ? 2 : 1) * dt);
+  change('water', (-100 / THIRST_SECONDS) * (hasArtifact('springFlask') ? 0.67 : 1) * (running ? 2 : 1) * dt);
   if (running) spendStamina(STAMINA.sprint * dt);
   tired = Math.max(0, tired - dt);
   if (!tired) {
     // Голодный лесоруб отдыхает дольше.
     const fed = 0.45 + 0.55 * Math.min(1, Math.min(vitals.food, vitals.water) / 35);
-    change('stamina', STAMINA.rest * fed * dt);
+    change('stamina', STAMINA.rest * fed * (hasArtifact('owlFeather') ? 1.5 : 1) * dt);
     if (vitals.stamina > 25) player.exhausted = false;
   }
   updateWarmth(dt);
   // Падение с высоты: до пяти метров только коленки гудят.
-  if (player.landing > 11.5) hurtPlayer((player.landing - 11.5) * 9, null);
+  const soft = hasArtifact('swiftBoots') ? 14 : 11.5;
+  if (player.landing > soft) hurtPlayer((player.landing - soft) * 9, null);
   player.landing = 0;
 
   untilPulse -= dt;
@@ -101,6 +103,8 @@ function comfort(): number {
   value -= currentSeason().chill;
   if (session.save.gear.coat) value += 36;
   if (waterDepth(player.x, player.z) > 0.05 && !quad.riding) value -= 30;
+  // Под крышей тепло, а с закрытой дверью ещё теплее.
+  if (shelter.roofed) value = Math.max(value, shelter.hidden ? 84 : 66);
   if (distanceToFire() < 6.5) value = 100;
   return clamp(value, 0, 100);
 }
@@ -109,7 +113,7 @@ function updateWarmth(dt: number): void {
   const { warmth } = session.save.vitals;
   const goal = comfort();
   // У костра греемся быстро, остываем медленно.
-  change('warmth', goal > warmth ? Math.min(goal - warmth, 7 * dt) : -Math.min(warmth - goal, 0.42 * dt));
+  change('warmth', goal > warmth ? Math.min(goal - warmth, 7 * dt) : -Math.min(warmth - goal, 0.42 * (hasArtifact('shawl') ? 0.5 : 1) * dt));
 }
 
 /** Раз в секунду: последствия голода, ран и холода или, наоборот, заживление. */
@@ -131,7 +135,7 @@ function pulse(): void {
     player.roll += Math.sin(clock.time) * 0.05;
   }
   if (harm) change('health', -harm);
-  else if (vitals.food > 30 && vitals.water > 30) change('health', 0.45);
+  else if (vitals.food > 30 && vitals.water > 30) change('health', hasArtifact('amber') ? 0.9 : 0.45);
 
   if (vitals.water < 22) warnOnce('water', 'Хочется пить. Вода есть в колодце во дворе и в болоте', 70);
   if (vitals.food < 22) warnOnce('food', 'Живот урчит. Поищи ягоды и грибы или загляни в рюкзак', 70);
@@ -191,9 +195,8 @@ function faint(): void {
 
 export function sleep(): void {
   const { save } = session;
-  // Проснулись уже следующим утром.
-  if (save.dayTime > 0.03) save.day++;
   save.dayTime = 0.03;
+  save.days++;
   if (isSurvivalOn()) {
     change('health', 45);
     change('stamina', 100);

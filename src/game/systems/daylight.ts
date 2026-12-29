@@ -54,8 +54,8 @@ export function updateDaylight(dt: number, zoneIndex: number): void {
   const { save } = session;
   save.dayTime += dt / DAY_LENGTH;
   if (save.dayTime >= 1) {
-    save.dayTime %= 1;
-    save.day++;
+    save.dayTime -= 1;
+    save.days++;
   }
   const t = save.dayTime;
 

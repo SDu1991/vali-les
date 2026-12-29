@@ -1,6 +1,7 @@
 import { useFrame } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
 import { Color, ConeGeometry, Matrix4, Quaternion, Vector3, type BufferGeometry } from 'three';
+import { isNearPlace } from '../data/places.ts';
 import { ZONE, ZONES } from '../data/zones.ts';
 import { TAU, randomRange } from '../game/core/math.ts';
 import { wasteAt, wasteland } from '../game/world/plots.ts';
@@ -90,7 +91,7 @@ export function Grass() {
     const r = Math.hypot(x, z);
     const waste = wasteAt(x, z);
     tuft.grows =
-      r > 19 && r < PLAY_RADIUS && tuft.y > waterLevelAt(x, z) && slopeAt(x, z) < 0.75 && tuft.y < 40 && distanceToPath(x, z) > 2.2 &&
+      r > 19 && r < PLAY_RADIUS && tuft.y > waterLevelAt(x, z) && slopeAt(x, z) < 0.75 && tuft.y < 40 && distanceToPath(x, z) > 2.2 && !isNearPlace(x, z, -2.6) &&
       (zone !== ZONE.north || i % 4 === 0) && (zone !== ZONE.rocks || i % 3 === 0) &&
       // На пустоши остаётся один пучок из десяти.
       waste < 0.15 + (i % 10) * 0.085;

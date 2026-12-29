@@ -16,7 +16,7 @@ import { launch } from './logs.ts';
 import { burst } from './particles.ts';
 import { player } from './player.ts';
 import { isTrailerAtSawmill, parkQuad, quad, trailerCapacity } from './quad.ts';
-import { commit, currentSaw, currentTool, session } from './session.ts';
+import { commit, currentSaw, currentTool, hasArtifact, session } from './session.ts';
 import { refreshHands } from './toolUse.ts';
 import { priceFactor } from './woods.ts';
 import { cart, isCartAtSawmill, parkCart } from './wheelbarrow.ts';
@@ -32,12 +32,13 @@ export function saleValue(): number {
   const factor = priceFactor();
   const cargoValue = (cargo: Cargo): number =>
     Object.values(cargo).reduce((sum, stack) => sum + Math.round(stack.price * factor), 0);
-  return (
+  const total = (
     cargoValue(inventory) +
     (isTrailerAtSawmill() ? cargoValue(trailer) : 0) +
     (isCartAtSawmill() ? cargoValue(barrow) : 0) +
     pocketFinds.reduce((sum, find) => sum + FINDS[find]!.price, 0)
   );
+  return Math.round(total * (hasArtifact('horseshoe') ? 1.1 : 1));
 }
 
 export function sellAll(): void {

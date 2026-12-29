@@ -11,10 +11,11 @@ import { forEachTreeNear } from '../world/forest.ts';
 import { YARD } from '../world/yard.ts';
 import { forEachObstacleNear, standingHeight } from '../world/obstacles.ts';
 import { SP } from '../../data/species.ts';
-import { collideWithParts } from './destruction.ts';
+import { climbing, updateClimbing } from './buildings.ts';
+import { collideWithParts, floorUnder } from './destruction.ts';
 import { burst } from './particles.ts';
 import { quad } from './quad.ts';
-import { session } from './session.ts';
+import { hasArtifact, session } from './session.ts';
 import { cart, cartLoad } from './wheelbarrow.ts';
 
 const EYE_HEIGHT = 1.68;
@@ -133,6 +134,11 @@ export function updateLook(): void {
 }
 
 export function updateWalking(dt: number): void {
+  if (climbing.ladder) {
+    player.sprinting = false;
+    updateClimbing(dt, input.keys.has('Space'));
+    return;
+  }
   const { gear, bag, inventory } = session.save;
   let { right, forward } = moveIntent();
   const length = Math.hypot(right, forward);
@@ -142,7 +148,7 @@ export function updateWalking(dt: number): void {
   }
 
   const depth = waterDepth(player.x, player.z);
-  const inWater = depth > 0.05;
+  const inWater = depth > 0.05 && player.y < waterLevelAt(player.x, player.z);
   const load = cargoWeight(inventory) / BAGS[bag]!.capacity;
   const joystickFull = Math.hypot(input.joystick.x, input.joystick.y) > 0.93;
   player.sprinting =
@@ -150,6 +156,7 @@ export function updateWalking(dt: number): void {
   const speed =
     (player.sprinting ? 9.4 : 6.3) *
     (gear.boots2 ? 1.3 : gear.boots1 ? 1.15 : 1) *
+    (hasArtifact('swiftBoots') ? 1.1 : 1) *
     (1 - load * 0.12) *
     (cart.held ? 0.94 - cartLoad() * 0.2 : 1) *
     (inWater && !gear.boots2 ? (depth > 0.35 ? 0.6 : 0.82) : 1);
@@ -172,6 +179,7 @@ export function updateWalking(dt: number): void {
 
   const ground = Math.max(
     groundHeight(player.x, player.z), waterLevelAt(player.x, player.z) - 0.55, standingHeight(player.x, player.y, player.z),
+    floorUnder(player.x, player.y, player.z),
   );
   if (input.keys.has('Space') && !player.airborne && !cart.held) {
     player.velocityY = 5;

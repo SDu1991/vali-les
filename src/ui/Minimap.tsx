@@ -1,5 +1,6 @@
 import Box from '@mui/material/Box';
 import { useEffect, useRef } from 'react';
+import { PLACES } from '../data/places.ts';
 import { SP } from '../data/species.ts';
 import { groundMap } from '../game/world/groundMap.ts';
 import { forEachTreeNear, isStanding } from '../game/world/forest.ts';
@@ -65,6 +66,14 @@ function drawMinimap(context: CanvasRenderingContext2D): void {
     context.fill();
     context.stroke();
   };
+  const { seenPlaces, artifacts } = session.save;
+  PLACES.forEach(({ x, z, kind }, i) => {
+    // Компас чует места вокруг и держит их на краю карты.
+    const near = Math.hypot(x - player.x, z - player.z);
+    if (artifacts.compass ? near < 230 : seenPlaces[i] || near < 62) {
+      dot(x, z, seenPlaces[i] ? '#ffd98a' : '#dfe6da', kind === 'stand' ? 5 : 7, Boolean(artifacts.compass) && !seenPlaces[i]);
+    }
+  });
   for (const item of world().loose) dot(item.position.x, item.position.z, '#fff', 4);
   dot(YARD.shop.x, YARD.shop.z + 2, colors.leaf, 7);
   dot(YARD.sawmill.x, YARD.sawmill.z + 2, colors.saw, 7);

@@ -7,6 +7,7 @@ import { capturePointer, input, releasePointer, resetInput } from '../core/input
 import { grandpaTree, regrowForest, trees } from '../world/forest.ts';
 import { returnAnimalsHome, updateAnimals } from './animals.ts';
 import { updateAmbience } from './ambience.ts';
+import { resetBuildings, updateBuildings } from './buildings.ts';
 import { updateDaylight } from './daylight.ts';
 import { rebuildAll, updateDestruction } from './destruction.ts';
 import { fillOrders } from './economy.ts';
@@ -73,6 +74,7 @@ export function updateGame(dt: number): void {
     updateLook();
     if (quad.riding) updateDriving(dt);
     else updateWalking(dt);
+    updateBuildings(dt);
     updateCart(dt);
     settleCamera(dt);
     updateSurvival(dt);
@@ -171,6 +173,7 @@ export function restart(): void {
   returnAnimalsHome();
   resetSurvival();
   rebuildAll();
+  resetBuildings();
   quad.riding = false;
   cart.held = false;
   currentZone.index = 0;

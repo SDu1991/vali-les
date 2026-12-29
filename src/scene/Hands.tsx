@@ -107,7 +107,7 @@ function Hands({ portrait, lens }: { portrait: boolean; lens: PerspectiveCamera 
     motion.update(dt, held.isSaw);
     const { pose, targets, turns } = motion;
     rig.current.scale.setScalar(portrait ? 0.84 : 1);
-    rig.current.position.x = portrait ? -0.06 : 0;
+    rig.current.position.x = portrait ? -0.13 : 0;
 
     tool.current.visible = !quad.riding;
     tool.current.position.copy(pose.position);

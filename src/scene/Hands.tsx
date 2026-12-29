@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { DirectionalLight, Group, HemisphereLight, Mesh, PerspectiveCamera, Scene } from 'three';
 import { clock } from '../game/core/clock.ts';
 import { approach, randomRange, smoothstep } from '../game/core/math.ts';
-import { solidMaterial } from '../game/models/materials.ts';
+import { solidMaterial, steelMaterial } from '../game/models/materials.ts';
 import { makeArm, makeAxe, makeSaw } from '../game/models/toolModels.ts';
 import { daylight } from '../game/systems/daylight.ts';
 import { player } from '../game/systems/player.ts';
@@ -100,7 +100,7 @@ function Hands({ portrait }: { portrait: boolean }) {
               <mesh ref={chain} geometry={sawModel.chain} material={solidMaterial} dispose={null} />
             </>
           ) : (
-            <mesh geometry={axeModel} material={solidMaterial} dispose={null} />
+            <mesh geometry={axeModel} material={steelMaterial} dispose={null} />
           )}
           {grips.map((grip, i) => (
             <mesh key={i} geometry={arm} material={solidMaterial} {...grip} />

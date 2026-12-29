@@ -5,6 +5,11 @@ import * as THREE from 'three';
 /** Матовый материал, цвет берёт из вершин модели. */
 export const solidMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
 
+/** Топор в руках: грани ловят блики, и сталь выглядит металлической. */
+export const steelMaterial = new THREE.MeshPhongMaterial({
+  vertexColors: true, flatShading: true, specular: 0x8f9a9f, shininess: 28,
+});
+
 /** Находки и жёлудь слегка светятся, чтобы их было видно в траве. */
 export const glowMaterial = solidMaterial.clone();
 glowMaterial.emissive.set(0x7a5200);

@@ -7,7 +7,7 @@ const HALF_PI = Math.PI / 2;
 
 /** Внешний вид четырёх топоров. */
 const AXE_LOOK = [
-  { handle: 0x9a7448, metal: 0x8a6a56, edge: 0xb39a86, length: 0.72, blade: 0.85 },
+  { handle: 0x9a7448, metal: 0x7d878d, edge: 0xd3dbdf, length: 0.72, blade: 0.85 },
   { handle: 0xc99a5c, metal: 0x9fb0b8, edge: 0xeaf2f5, length: 0.76, blade: 1 },
   { handle: 0xd8a45e, metal: 0x434c52, edge: 0xeaf2f5, length: 0.86, blade: 1.16 },
   { handle: 0x3a2a22, metal: 0x59636a, edge: 0xffe3a0, length: 0.88, blade: 1.12 },

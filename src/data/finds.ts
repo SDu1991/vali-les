@@ -8,6 +8,8 @@ export interface Find {
   color: number;
   /** Если задано, находка попадается только в этой породе. */
   species?: number;
+  /** Водится не в деревьях, а в пещерах. */
+  place?: 'cave';
 }
 
 export const FINDS: Find[] = [
@@ -19,6 +21,7 @@ export const FINDS: Find[] = [
   { name: 'Шишка-великан', price: 180, color: 0x8a5a30, species: SP.cedar, description: 'Белки в трауре.' },
   { name: 'Топор прадеда', price: 260, color: 0x9fb0b8, species: SP.oak, description: 'Застрял тут лет сто назад.' },
   { name: 'Болотный изумруд', price: 700, color: 0x2fd07a, species: SP.bogOak, description: 'Зелёный, как взгляд кикиморы.' },
+  { name: 'Хрустальный червь', price: 120, color: 0xffb0e0, place: 'cave', description: 'Звенит, если потрясти. Не любит, когда трясут.' },
 ];
 
 /** Вероятность находки в одном дереве. */

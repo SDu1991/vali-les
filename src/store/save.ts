@@ -2,6 +2,7 @@ import type { ClothesId, Slot } from '../data/clothes.ts';
 import type { GearId } from '../data/gear.ts';
 import type { ArtifactId } from '../data/artifacts.ts';
 import type { NeighbourId } from '../data/neighbours.ts';
+import type { WormId } from '../data/worms.ts';
 import type { SupplyId, VitalId } from '../data/survival.ts';
 
 /** Стопка одинаковых брёвен: штук, общий вес и общая цена. */
@@ -86,7 +87,7 @@ export interface SaveData {
   seenAnimals: Record<number, boolean>;
   orders: Order[];
   stats: { trees: number; cuts: number; sold: number; earned: number; seconds: number };
-  player: { x: number; z: number; yaw: number } | null;
+  player: { x: number; z: number; yaw: number; y?: number } | null;
   quad: { x: number; z: number; yaw: number } | null;
   /** Время суток, 0…1. */
   dayTime: number;
@@ -120,6 +121,11 @@ export interface SaveData {
   /** Найденные места (номера в PLACES). */
   seenPlaces: Record<number, boolean>;
   artifacts: Partial<Record<ArtifactId, boolean>>;
+  /** Сколько червяков каждого вида поймано и каких уже пробовали. */
+  worms: Partial<Record<WormId, number>>;
+  tasted: Partial<Record<WormId, boolean>>;
+  /** Залы пещер, где игрок уже был. */
+  seenHalls: Record<string, boolean>;
   /** В какой день обыскан каждый сундук. */
   looted: Record<string, number>;
 }
@@ -171,6 +177,9 @@ export function createNewSave(): SaveData {
     seenPlaces: {},
     artifacts: {},
     looted: {},
+    worms: {},
+    tasted: {},
+    seenHalls: {},
   };
 }
 

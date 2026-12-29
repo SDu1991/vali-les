@@ -37,6 +37,12 @@ function drawPlace(context: CanvasRenderingContext2D, kind: PlaceKind, x: number
   if (!seen) context.arc(0, 0, 14, 0, 7);
   else if (kind === 'cabin') {
     for (const [px, py] of [[-17, 0], [0, -18], [17, 0], [11, 0], [11, 15], [-11, 15], [-11, 0]] as const) context.lineTo(px, py);
+  } else if (kind === 'cave') {
+    // Арка входа.
+    context.moveTo(-16, 15);
+    context.lineTo(-16, 0);
+    context.arc(0, 0, 16, Math.PI, 0);
+    context.lineTo(16, 15);
   } else if (kind === 'shipyard') {
     // Кораблик, но для всех это просто сарай.
     for (const [px, py] of [[-20, -4], [-8, -4], [-8, -16], [8, -16], [8, -4], [20, -4], [12, 13], [-12, 13]] as const) context.lineTo(px, py);
@@ -47,6 +53,14 @@ function drawPlace(context: CanvasRenderingContext2D, kind: PlaceKind, x: number
   context.closePath();
   context.stroke();
   context.fill();
+  if (seen && kind === 'cave') {
+    context.beginPath();
+    context.moveTo(-8, 15);
+    context.arc(0, 2, 8, Math.PI, 0);
+    context.lineTo(8, 15);
+    context.fillStyle = colors.fir;
+    context.fill();
+  }
   if (!seen) {
     context.fillStyle = colors.fir;
     context.textAlign = 'center';
@@ -111,7 +125,7 @@ function drawMap(context: CanvasRenderingContext2D, mode: MapMode): void {
   };
   // Лесные постройки. Где не был, там вопрос, если этот лес уже знаком.
   PLACES.forEach((place, i) => {
-    const seen = save.seenPlaces[i];
+    const seen = save.seenPlaces[i] || (place.kind === 'cave' && save.artifacts.minerMap);
     if (!seen && !save.seenZones[zoneAt(place.x, place.z)]) return;
     drawPlace(context, place.kind, toPixel(place.x), toPixel(place.z), Boolean(seen));
     if (mode === 'places' && seen && place.kind !== 'stand') label(place.name, toPixel(place.x), toPixel(place.z) + (place.kind === 'tower' ? -28 : 44), '600 27px "Rubik Variable", sans-serif', '#ffe3b0');
@@ -158,7 +172,7 @@ export function MapDialog() {
     <GameDialog title="Карта леса">
       <Stack direction="row" spacing={1} sx={{ justifyContent: 'center', mb: 1.5 }}>
         <Chip label="Леса" color={mode === 'forests' ? 'primary' : 'default'} onClick={() => setMode('forests')} />
-        <Chip label="Избы и вышки" color={mode === 'places' ? 'primary' : 'default'} onClick={() => setMode('places')} />
+        <Chip label="Избы, вышки, пещеры" color={mode === 'places' ? 'primary' : 'default'} onClick={() => setMode('places')} />
       </Stack>
       <MapCanvas mode={mode} />
     </GameDialog>

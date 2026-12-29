@@ -1,9 +1,9 @@
 import { euro } from '../../format.ts';
 import { showToast } from '../../store/gameStore.ts';
+import { worm } from '../../data/worms.ts';
 import { WHEELBARROW_CAPACITY } from '../../data/gear.ts';
 import { cargoCount, cargoWeight } from '../../store/save.ts';
 import { sounds } from '../core/audio.ts';
-import { waterDepth } from '../world/terrain.ts';
 import { nearestForage } from '../world/undergrowth.ts';
 import { YARD } from '../world/yard.ts';
 import {
@@ -12,7 +12,8 @@ import {
 import { moveToCart, moveToTrailer, refill, refillPrice, saleValue, sellAll } from './economy.ts';
 import { openDialog } from './game.ts';
 import { nearestFire } from './fires.ts';
-import { player } from './player.ts';
+import { canLightTorch, catchWorm, cave, lightTorch, nearestWorm } from './caves.ts';
+import { player, waterUnder } from './player.ts';
 import { dismountQuad, isTrailerAtSawmill, mountQuad, quad, trailerFreeSpace } from './quad.ts';
 import { canSleep, canUseBag, rest, sleepInBag, sleepInBed, sleepLabel } from './sleep.ts';
 import { commit, session } from './session.ts';
@@ -180,11 +181,18 @@ function wildActions(actions: Action[]): void {
     if (toWell < 2.7 && (vitals.water < 95 || flask.sips < flaskSize() || flask.dirty)) {
       actions.push({ label: 'Напиться и набрать воды', distance: toWell, run: drinkFromWell });
     }
-    if (waterDepth(player.x, player.z) > -0.06 && flask.sips < flaskSize()) {
+    if (waterUnder(player.x, player.y, player.z) > -0.06 && flask.sips < flaskSize()) {
       actions.push({ label: 'Набрать воды во флягу', distance: 2.4, run: () => fillFlask(false) });
     }
   }
-  const plant = nearestForage(player.x, player.z, 2);
+  if (canLightTorch()) actions.push({ label: 'Зажечь факел', distance: 1.6, run: lightTorch });
+  const crawler = nearestWorm();
+  if (crawler) {
+    const { spot, distance } = crawler;
+    const known = session.save.worms[spot.worm];
+    actions.push({ label: known ? `Поймать: ${worm(spot.worm).name.toLowerCase()}` : 'Поймать червяка', distance: distance + 0.4, run: () => catchWorm(spot) });
+  }
+  const plant = cave.inside ? null : nearestForage(player.x, player.z, 2);
   if (plant) {
     const distance = Math.hypot(plant.x - player.x, plant.z - player.z);
     actions.push({ label: FORAGE_LABELS[plant.name]!, distance: distance + 0.8, run: () => harvest(plant) });

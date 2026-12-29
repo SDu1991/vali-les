@@ -193,3 +193,28 @@ export function makePalm(skin = SKIN): THREE.BufferGeometry {
   builder.add(new THREE.CapsuleGeometry(0.0135, 0.04, 6, 12), transform(0.05, 0.022, 0.008, -0.3, 0, -0.85), skin, 0.015);
   return builder.build();
 }
+
+/** Факел: ветка, обмотанная тряпкой. Рука держит его около нуля. */
+export function makeTorch(): THREE.BufferGeometry {
+  const builder = new ModelBuilder();
+  builder.cylinder([0.02, 0.017], 0.46, [0, 0.06, 0], 0x8a6548, undefined, 14);
+  for (let i = 0; i < 4; i++) builder.add(new THREE.TorusGeometry(0.029, 0.013, 8, 20), transform(0, 0.21 + i * 0.022, 0, HALF_PI + 0.16 * (i % 2 ? 1 : -1)), i % 2 ? 0x5a4a40 : 0x75604e);
+  builder.ball(0.036, [0, 0.29, 0], 0x3a2f2a, [1, 1.2, 1]);
+  return builder.build();
+}
+
+/** Пламя факела: несколько вложенных языков. */
+export function makeFlame(): THREE.BufferGeometry {
+  const builder = new ModelBuilder();
+  const tongue = (radius: number, height: number, x: number, z: number, color: number): void => {
+    const profile = Array.from({ length: 12 }, (_, i) => {
+      const t = i / 11;
+      return new THREE.Vector2(Math.max(0.0005, Math.sin((t * 0.86 + 0.14) * Math.PI) * radius * (1.15 - t * 0.6)), t * height - 0.03);
+    });
+    builder.add(new THREE.LatheGeometry(profile, 14), transform(x, 0, z), color, 0);
+  };
+  tongue(0.052, 0.21, 0, 0, 0xff7a2a);
+  tongue(0.036, 0.16, 0.014, 0.01, 0xffa53c);
+  tongue(0.024, 0.1, 0, 0, 0xffe08a);
+  return builder.build();
+}

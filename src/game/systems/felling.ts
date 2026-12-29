@@ -298,7 +298,7 @@ function countTree(tree: Tree): void {
 function chooseFind(species: number): number {
   const all = FINDS.map((_, i) => i);
   const special = all.filter((i) => FINDS[i]!.species === species);
-  const common = all.filter((i) => FINDS[i]!.species === undefined);
+  const common = all.filter((i) => FINDS[i]!.species === undefined && !FINDS[i]!.place);
   return special.length && Math.random() < 0.6 ? special[0]! : pick(common);
 }
 

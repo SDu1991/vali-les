@@ -3,6 +3,7 @@ import { useMemo, useRef } from 'react';
 import { AdditiveBlending, Color, DoubleSide, InstancedMesh, Matrix4, PlaneGeometry, Quaternion, ShaderMaterial, Vector3 } from 'three';
 import { clock } from '../game/core/clock.ts';
 import { hash2 } from '../game/core/math.ts';
+import { cave } from '../game/systems/caves.ts';
 import { daylight } from '../game/systems/daylight.ts';
 import { groundHeight } from '../game/world/terrain.ts';
 
@@ -68,7 +69,7 @@ export function SunShafts() {
     uTime!.value = clock.time;
     uStrength!.value = (1 - daylight.night) * 0.13;
     uColor!.value.copy(daylight.sun);
-    ref.current.visible = daylight.night < 0.9;
+    ref.current.visible = daylight.night < 0.9 && cave.dark < 0.4;
     const { x, z } = camera.position;
     const moved = Math.hypot(x - planted.current.x, z - planted.current.z) > 4;
     if (!moved && planted.current.sun.distanceTo(daylight.sunDirection) < 0.02) return;

@@ -1,14 +1,15 @@
 import { createPortal, useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import {
-  AdditiveBlending, DirectionalLight, Group, HemisphereLight, Matrix4, Mesh, Object3D, PerspectiveCamera, Quaternion, Scene, Vector3,
+  AdditiveBlending, Color, DirectionalLight, Group, HemisphereLight, Matrix4, Mesh, Object3D, PerspectiveCamera, Quaternion, Scene, Vector3,
 } from 'three';
 import { clock } from '../game/core/clock.ts';
 import { approach, clamp, randomRange } from '../game/core/math.ts';
 import { glossyMaterial, solidMaterial } from '../game/models/materials.ts';
 import { supplyModel } from '../game/models/supplyModels.ts';
 import { makeFlash, makeRifle } from '../game/models/rifleModel.ts';
-import { ARM, SKIN, makeAxe, makeFist, makeForearm, makePalm, makeSaw, makeUpperArm, sleeveLook } from '../game/models/toolModels.ts';
+import { cave } from '../game/systems/caves.ts';
+import { ARM, SKIN, makeAxe, makeFlame, makeTorch, makeFist, makeForearm, makePalm, makeSaw, makeUpperArm, sleeveLook } from '../game/models/toolModels.ts';
 import { CART_HANDLE, HANDLEBAR } from '../game/models/vehicleModels.ts';
 import { daylight } from '../game/systems/daylight.ts';
 import { gesture, gestureProgress } from '../game/systems/gestures.ts';
@@ -100,20 +101,26 @@ function Hands({ portrait, lens }: { portrait: boolean; lens: PerspectiveCamera 
   const shapes = useMemo(() => {
     const look = sleeveLook(sleeves);
     const skin = gloves ? clothes(gloves).color : SKIN;
-    return { upper: makeUpperArm(look), fore: makeForearm(look, skin), fists: [makeFist(1, skin), makeFist(-1, skin)], palm: makePalm(skin) };
+    return { upper: makeUpperArm(look), fore: makeForearm(look, skin), fists: [makeFist(1, skin), makeFist(-1, skin)], palm: makePalm(skin), torch: makeTorch(), flame: makeFlame() };
   }, [sleeves, gloves]);
-  useEffect(() => () => [shapes.upper, shapes.fore, shapes.palm, ...shapes.fists].forEach((shape) => shape.dispose()), [shapes]);
+  useEffect(() => () => [shapes.upper, shapes.fore, shapes.palm, shapes.torch, shapes.flame, ...shapes.fists].forEach((shape) => shape.dispose()), [shapes]);
   const axeModel = useMemo(() => (held.tool === 'axe' ? makeAxe(held.level) : null), [held]);
   const sawModel = useMemo(() => (held.tool === 'saw' ? makeSaw(held.level) : null), [held]);
   const rifleModel = useMemo(() => (held.tool === 'rifle' ? { body: makeRifle(), flash: makeFlash() } : null), [held]);
   const flash = useRef<Mesh>(null);
+  const torch = useRef<Group>(null!);
+  const flame = useRef<Mesh>(null!);
   const motion = useMemo(createMotion, []);
 
   useFrame(({ camera }, delta) => {
     const dt = Math.min(delta, 0.05);
-    ambient.current.intensity = 1.5 - daylight.night * 0.7;
-    sun.current.intensity = 1.9 - daylight.night * 1.2;
-    sun.current.color.copy(daylight.sun);
+    // В пещере руки освещает факел или фонарь, а без них видны еле-еле.
+    const { dark } = cave;
+    const own = cave.torch > 0 ? 0.75 : session.save.gear.lamp ? 0.55 : 0.2;
+    const shade = 1 - dark * (1 - own);
+    ambient.current.intensity = (1.5 - daylight.night * 0.7 * (1 - dark)) * shade;
+    sun.current.intensity = (1.9 - daylight.night * 1.2 * (1 - dark)) * shade;
+    sun.current.color.copy(daylight.sun).lerp(TORCH_LIGHT, cave.torch > 0 ? dark : 0);
 
     // Смена инструмента: опускаем старый, под экраном меняем, поднимаем новый.
     const wanted = readHeld();
@@ -151,7 +158,11 @@ function Hands({ portrait, lens }: { portrait: boolean; lens: PerspectiveCamera 
     }
     if (quad.riding) holdHandlebar(camera, lens, motion);
     else if (cart.held) holdCart(camera, lens, motion);
-    const free = !quad.riding && moveFreeHand(motion, item.current);
+    const holdsTorch = cave.torch > 0 && !quad.riding && !cart.held && gestureProgress() < 0;
+    torch.current.visible = holdsTorch;
+    if (holdsTorch) holdTorch(motion, torch.current, flame.current);
+    const free = holdsTorch || (!quad.riding && moveFreeHand(motion, item.current));
+    if (holdsTorch) item.current.visible = false;
 
     arms.forEach((arm, i) => placeArm(arm, i, motion, i === 1 && free));
     const left = arms[1]!.fist.current;
@@ -182,6 +193,12 @@ function Hands({ portrait, lens }: { portrait: boolean; lens: PerspectiveCamera 
           {axeModel && <mesh geometry={axeModel} material={glossyMaterial} dispose={null} />}
         </group>
         <mesh ref={item} material={solidMaterial} visible={false} />
+        <group ref={torch} visible={false}>
+          <mesh geometry={shapes.torch} material={solidMaterial} />
+          <mesh ref={flame} geometry={shapes.flame} position-y={0.33}>
+            <meshBasicMaterial vertexColors transparent opacity={0.9} blending={AdditiveBlending} depthWrite={false} />
+          </mesh>
+        </group>
         {arms.map((arm, i) => (
           <group key={i}>
             <mesh ref={arm.upper} geometry={shapes.upper} material={solidMaterial} />
@@ -377,6 +394,21 @@ function moveFreeHand({ targets, turns, pose }: Motion, item: Mesh): boolean {
   return out > 0.25;
 }
 const hold = new Vector3();
+const TORCH_LIGHT = new Color(0xffb066);
+
+/** Факел в левой руке, чуть сбоку от взгляда. Пламя колышется и отстаёт при повороте. */
+function holdTorch({ targets, turns, pose, lowered }: Motion, torch: Group, flame: Mesh): void {
+  const sway = Math.sin(clock.time * 1.7) * 0.008;
+  goal.set(-0.27 + sway + pose.position.x * 0.12, -0.27 - lowered * 0.5 + Math.sin(player.walked * 1.42) * 0.01, -0.55);
+  goalTurn.setFromAxisAngle(FORWARD, 0.16 + sway * 3);
+  targets[1]!.copy(goal);
+  turns[1]!.copy(goalTurn);
+  torch.position.copy(goal);
+  torch.quaternion.copy(goalTurn);
+  const beat = clock.time * 11;
+  flame.scale.set(1 + Math.sin(beat) * 0.1, 1 + Math.sin(beat * 1.3) * 0.14 + Math.sin(beat * 2.9) * 0.06, 1 + Math.cos(beat) * 0.1);
+  flame.rotation.y = clock.time * 2;
+}
 
 const bar = new Object3D();
 const toCamera = new Matrix4();

@@ -11,11 +11,13 @@ import { sounds } from '../core/audio.ts';
 import { clock } from '../core/clock.ts';
 import { clamp } from '../core/math.ts';
 import { supplyModel } from '../models/supplyModels.ts';
-import { groundHeight, waterDepth } from '../world/terrain.ts';
+import { floorAt } from '../world/caves.ts';
 import type { Plant } from '../world/undergrowth.ts';
 import { pickPlant } from '../world/undergrowth.ts';
+import { WORMS, isWorm, worm } from '../../data/worms.ts';
 import { YARD } from '../world/yard.ts';
 import { returnAnimalsHome } from './animals.ts';
+import { cave } from './caves.ts';
 import { shelter } from './buildings.ts';
 import { currentSeason } from './calendar.ts';
 import { daylight } from './daylight.ts';
@@ -23,7 +25,7 @@ import { startGesture } from './gestures.ts';
 import { distanceToFire } from './fires.ts';
 import { launch } from './logs.ts';
 import { burst } from './particles.ts';
-import { addShake, player, resetPlayer } from './player.ts';
+import { addShake, isWet, player, resetPlayer, waterUnder } from './player.ts';
 import { quad } from './quad.ts';
 import { commit, hasArtifact, isSawInHands, session, worn } from './session.ts';
 import { releaseCart } from './wheelbarrow.ts';
@@ -42,7 +44,7 @@ export function change(vital: VitalId, amount: number): void {
 /** Тратит силы. На нуле лесоруб выдыхается и не бежит, пока не отдышится. */
 export function spendStamina(amount: number): void {
   if (!isSurvivalOn()) return;
-  change('stamina', -amount);
+  change('stamina', -amount * (hasArtifact('heartOfMountain') ? 0.5 : 1));
   tired = 0.8;
   if (session.save.vitals.stamina <= 0) player.exhausted = true;
 }
@@ -101,13 +103,15 @@ export function updateSurvival(dt: number): void {
 /** К какой температуре тянется тело: 100 тепло, ниже 25 опасно. */
 function comfort(): number {
   let value =
-    currentZone.index === ZONE.north ? 48 - daylight.night * 34
+    // Под землёй всегда одинаково прохладно.
+    cave.inside ? 74
+    : currentZone.index === ZONE.north ? 48 - daylight.night * 34
     // В горах холоднее с каждым метром.
     : currentZone.index === ZONE.mountains ? 84 - Math.max(0, player.y - 12) * 0.9 - daylight.night * 34
     : 100 - daylight.night * 38;
   value -= currentSeason().chill;
   value += worn('warmth');
-  if (waterDepth(player.x, player.z) > 0.05 && !quad.riding) value -= 30;
+  if (isWet() && !quad.riding) value -= 30;
   // Под крышей тепло, а с закрытой дверью ещё теплее.
   if (shelter.roofed) value = Math.max(value, shelter.hidden ? 84 : 66);
   if (distanceToFire() < 6.5) value = 100;
@@ -221,6 +225,10 @@ export function useSupply(id: SupplyId): void {
   if (item.stopsBleeding) save.bleeding = 0;
   if (item.curesPoison) save.poison = 0;
   startGesture(item.gives?.food ? 'eat' : 'heal', id);
+  if (isWorm(id) && !save.tasted[id]) {
+    save.tasted[id] = true;
+    showToast(`${item.name}. ${worm(id).verdict}`, worm(id).edible ? 'good' : 'warn');
+  }
   if (item.gives?.food) sounds.eat();
   else sounds.rustle();
   if (item.poison && Math.random() < item.poison) poison(id === 'toadstool' ? 50 : 30);
@@ -237,10 +245,14 @@ const VITAL_NAMES: Record<VitalId, string> = {
   health: 'здоровье', food: 'еда', water: 'вода', stamina: 'силы', warmth: 'тепло', sleep: 'бодрость',
 };
 
-/** «еда +42, силы +60» */
+/** «еда +42, силы +60». Про незнакомого червяка честно молчим. */
 export function effectText(id: SupplyId): string {
   const item = supply(id);
-  const parts = Object.entries(item.gives ?? {}).map(([vital, n]) => `${VITAL_NAMES[vital as VitalId]} +${n}`);
+  if (isWorm(id)) {
+    if (!session.save.tasted[id]) return 'Съедобный ли? Никто не проверял';
+    if (!worm(id).edible) return worm(id).verdict;
+  }
+  const parts = Object.entries(item.gives ?? {}).map(([vital, n]) => `${VITAL_NAMES[vital as VitalId]} ${n > 0 ? '+' : '−'}${Math.abs(n)}`);
   if (item.stopsBleeding) parts.push('останавливает кровь');
   if (item.curesPoison) parts.push('снимает отравление');
   return parts.join(', ');
@@ -248,7 +260,12 @@ export function effectText(id: SupplyId): string {
 
 /** Клавиша 1: съесть самое подходящее. Сырое и ядовитое само не съест. */
 export function eatBest(): void {
-  const order: SupplyId[] = ['friedMeat', 'bread', 'stew', 'mushrooms', 'berries', 'burntMeat'];
+  const order: SupplyId[] = [
+    'friedMeat', 'bread', 'stew', 'mushrooms', 'berries',
+    // Червяков сам съест, только если уже знает, что они хорошие.
+    ...WORMS.filter((w) => w.edible && w.gives?.food && w.gives.food > 10 && session.save.tasted[w.id]).map((w) => w.id as SupplyId),
+    'burntMeat',
+  ];
   const food = order.find((id) => countOf(id));
   if (food) useSupply(food);
   else showToast('Еды нет. Ягоды и грибы растут в лесу, хлеб есть в лавке');
@@ -361,8 +378,8 @@ export function makeCampfireHere(): void {
   }
   const x = player.x - Math.sin(player.yaw) * 1.9;
   const z = player.z - Math.cos(player.yaw) * 1.9;
-  const y = groundHeight(x, z);
-  if (waterDepth(x, z) > -0.05) {
+  const y = floorAt(x, player.y, z);
+  if (waterUnder(x, y, z) > -0.05) {
     showToast('В воде костёр не разжечь', 'warn');
     return;
   }

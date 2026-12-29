@@ -11,6 +11,7 @@ import { glossyMaterial, softLook, solidMaterial } from './materials.ts';
 import { clothesModels } from './clothesModels.ts';
 import { makeRifle } from './rifleModel.ts';
 import { makeNeighbour } from './neighbourModels.ts';
+import { makeWorm } from './wormModels.ts';
 import { supplyModel } from './supplyModels.ts';
 import { makeAxe, makeSaw } from './toolModels.ts';
 import { CART_WHEEL, WHEEL_POSITIONS, makeCartBody, makeCartWheel, makeQuadBody, makeTrailer, makeWheel } from './vehicleModels.ts';
@@ -130,6 +131,7 @@ export function renderThumbnails(): Record<string, string> {
 
   for (const { id } of SUPPLIES) shoot(id, mesh(supplyModel(id)), [0.45, 0.5, 0]);
 
+  shoot('crystalWorm', mesh(makeWorm('crystalWorm', 0.85)), [0.45, 0.5, 0]);
   for (const { id } of ARTIFACTS) shoot(id, mesh(artifactModel(id)), [0.75, 0.45, 0]);
 
   for (const { id, geometry } of clothesModels()) shoot(id, mesh(geometry), [0.12, 0.45, 0]);

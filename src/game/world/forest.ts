@@ -1,5 +1,6 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { SP, SPECIES } from '../../data/species.ts';
+import { isCut } from './caves.ts';
 import { isNearPlace } from '../../data/places.ts';
 import { ZONE, ZONES } from '../../data/zones.ts';
 import { noise, seededRandom, smoothstep } from '../core/math.ts';
@@ -98,7 +99,7 @@ function plantForest(): Tree {
       if (densityRoll > density) continue;
       if (distanceToPath(x, z) < 2.9) continue;
       if (Math.hypot(x - GRANDPA_POSITION.x, z - GRANDPA_POSITION.z) < 19) continue;
-      if (waterDepth(x, z) > (zone === ZONE.swamp ? 0.7 : 0.05) || isNearPlace(x, z, 2.5)) continue;
+      if (waterDepth(x, z) > (zone === ZONE.swamp ? 0.7 : 0.05) || isNearPlace(x, z, 2.5) || isCut(x, z, 2)) continue;
       // Высоко в горах лес редеет и кончается, а на обрывах не растёт вовсе.
       const height = groundHeight(x, z);
       if (height > 24 + densityRoll * 60 || slopeAt(x, z) > 0.95) continue;

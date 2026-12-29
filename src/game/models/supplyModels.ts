@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import type { SupplyId } from '../../data/survival.ts';
 import { TAU, hash2 } from '../core/math.ts';
+import { isWorm, type WormId } from '../../data/worms.ts';
+import { makeWorm } from './wormModels.ts';
 import { ModelBuilder, transform, type Paint } from './ModelBuilder.ts';
 
 /** Модели припасов: для рюкзака, лавки, костра и предметов на земле. Размер около полуметра. */
@@ -22,8 +24,9 @@ function meat(b: ModelBuilder, flesh: number, streak: number, bone: number): voi
 
 /** Фляга не припас, но её тоже подносят ко рту. */
 type ModelId = SupplyId | 'flask';
+type OwnModel = Exclude<ModelId, WormId>;
 
-const build: Record<ModelId, (b: ModelBuilder) => void> = {
+const build: Record<OwnModel, (b: ModelBuilder) => void> = {
   flask(b) {
     b.ball(0.24, [0, 0, 0], 0x8aa98a, [1, 1.1, 0.45]);
     b.cylinder(0.06, 0.12, [0, 0.29, 0], 0xc3ccd0);
@@ -127,9 +130,12 @@ const ready = new Map<ModelId, THREE.BufferGeometry>();
 export function supplyModel(id: ModelId): THREE.BufferGeometry {
   let geometry = ready.get(id);
   if (!geometry) {
-    const builder = new ModelBuilder();
-    build[id](builder);
-    geometry = builder.build();
+    if (isWorm(id)) geometry = makeWorm(id, 0.85);
+    else {
+      const builder = new ModelBuilder();
+      build[id](builder);
+      geometry = builder.build();
+    }
     ready.set(id, geometry);
   }
   return geometry;

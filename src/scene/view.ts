@@ -15,7 +15,16 @@ export const view = {
   x: 0, y: 0, z: 0,
   /** Растёт при каждом заметном движении камеры. */
   stamp: 0,
+  /** Камера глубоко под землёй: снаружи ничего не видно, лес можно не рисовать. */
+  deep: false,
 };
+
+/** Включает и выключает подземный режим. Все списки после этого пересобираются. */
+export function setDeep(deep: boolean): void {
+  if (view.deep === deep) return;
+  view.deep = deep;
+  view.stamp++;
+}
 
 const frustum = new Frustum();
 const wide = new PerspectiveCamera();
@@ -53,8 +62,12 @@ export function updateView(camera: PerspectiveCamera): void {
   view.stamp++;
 }
 
-/** Видна ли в кадре сфера. */
-export function isInView(x: number, y: number, z: number, radius: number): boolean {
+/** Видна ли сфера из леса. Из глубины пещеры не видно ничего. */
+export const isInView = (x: number, y: number, z: number, radius: number): boolean =>
+  !view.deep && isInFrustum(x, y, z, radius);
+
+/** Попадает ли в кадр сфера. */
+export function isInFrustum(x: number, y: number, z: number, radius: number): boolean {
   const reach = -radius - MOVE_STEP;
   for (let i = 0; i < 16; i += 4) {
     if (planes[i]! * x + planes[i + 1]! * y + planes[i + 2]! * z + planes[i + 3]! < reach) return false;

@@ -59,6 +59,14 @@ export const ARTIFACTS: Artifact[] = [
     id: 'bearClaw', name: 'Медвежий коготь', effect: 'Удары и выстрелы по зверям сильнее на треть',
     description: 'Медведь отдал не сам, но спорить не стал.', hint: 'На одной из охотничьих засидок',
   },
+  {
+    id: 'catEye', name: 'Кошачий глаз', effect: 'Видишь в темноте вдвое дальше',
+    description: 'Камень с полоской. Иногда моргает.', hint: 'Тайник старателя в пещерах',
+  },
+  {
+    id: 'heartOfMountain', name: 'Сердце горы', effect: 'Силы тратятся вдвое медленнее',
+    description: 'Тёплый кристалл. Бьётся раз в минуту.', hint: 'Самая глубокая пещера',
+  },
 ];
 
 export const artifact = (id: ArtifactId): Artifact => ARTIFACTS.find((a) => a.id === id)!;

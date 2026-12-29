@@ -47,6 +47,8 @@ export interface Structure {
   hitAt: number;
   /** Стоит в лесу, а не во дворе. */
   wild: boolean;
+  /** Стоит в пещере: снаружи её не видно. */
+  underground?: boolean;
 }
 
 interface Options {

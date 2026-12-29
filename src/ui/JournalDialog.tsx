@@ -9,6 +9,7 @@ import { ANIMALS } from '../data/animals.ts';
 import { FINDS } from '../data/finds.ts';
 import { SP, SPECIES } from '../data/species.ts';
 import { ZONE, ZONES } from '../data/zones.ts';
+import { WORMS } from '../data/worms.ts';
 import { euro } from '../format.ts';
 import type { SaveData } from '../store/save.ts';
 import { useGameStore } from '../store/gameStore.ts';
@@ -17,7 +18,7 @@ import { ForestReport } from './ForestReport.tsx';
 import { GameDialog, Speech } from './GameDialog.tsx';
 import { StatGrid } from './StatGrid.tsx';
 
-const TABS = ['Лес', 'Породы', 'Звери', 'Артефакты', 'Находки', 'Успехи'];
+const TABS = ['Лес', 'Породы', 'Звери', 'Червяки', 'Артефакты', 'Находки', 'Успехи'];
 
 export function JournalDialog() {
   const save = useGameStore((s) => s.save);
@@ -27,9 +28,10 @@ export function JournalDialog() {
       {tab === 0 && <ForestReport save={save} />}
       {tab === 1 && <SpeciesList save={save} />}
       {tab === 2 && <AnimalsList save={save} />}
-      {tab === 3 && <ArtifactsList save={save} />}
-      {tab === 4 && <FindsList save={save} />}
-      {tab === 5 && <StatGrid save={save} />}
+      {tab === 3 && <WormsList save={save} />}
+      {tab === 4 && <ArtifactsList save={save} />}
+      {tab === 5 && <FindsList save={save} />}
+      {tab === 6 && <StatGrid save={save} />}
     </GameDialog>
   );
 }
@@ -100,11 +102,39 @@ function AnimalsList({ save }: { save: SaveData }) {
   );
 }
 
+function WormsList({ save }: { save: SaveData }) {
+  const images = useGameStore((s) => s.thumbnails);
+  return (
+    <>
+      <Speech>Червяки живут в пещерах под Каменным поясом. Съедобен ли каждый, узнаешь, только когда попробуешь.</Speech>
+      <CardGrid>
+        {WORMS.map(({ id, name, description, verdict, edible, treasure }) =>
+          save.worms[id] ? (
+            <Card key={id}>
+              <CardMedia component="img" image={images[id]} alt="" sx={{ height: 110, objectFit: 'contain', bgcolor: '#f6e8cc' }} />
+              <CardContent>
+                <Typography variant="h3" gutterBottom>{name}</Typography>
+                <Typography variant="body2" sx={{ color: 'text.secondary' }}>{description}</Typography>
+                <Typography variant="body2" sx={{ mt: 0.5, color: save.tasted[id] && edible ? 'success.main' : 'secondary.main' }}>
+                  {save.tasted[id] || treasure ? verdict : 'Съедобный ли? Пока не пробовал'}
+                </Typography>
+                <Typography variant="body2">Поймано: {save.worms[id]}</Typography>
+              </CardContent>
+            </Card>
+          ) : (
+            <Unknown key={id} title="Неизвестный червяк" hint="Ползает где-то в пещерах." />
+          ),
+        )}
+      </CardGrid>
+    </>
+  );
+}
+
 function ArtifactsList({ save }: { save: SaveData }) {
   const images = useGameStore((s) => s.thumbnails);
   return (
     <>
-      <Speech>Артефакты лежат в сундуках лесных изб и вышек. Они действуют всегда, надевать их не нужно.</Speech>
+      <Speech>Артефакты лежат в сундуках изб, вышек и пещер. Они действуют всегда, надевать их не нужно.</Speech>
       <CardGrid>
         {ARTIFACTS.map(({ id, name, effect, description, hint }) =>
           save.artifacts[id] ? (
@@ -142,7 +172,7 @@ function FindsList({ save }: { save: SaveData }) {
           ) : (
             <Unknown
               key={find.name} title="Не найдено"
-              hint={find.species === undefined
+              hint={find.place === 'cave' ? 'Водится в пещерах' : find.species === undefined
                 ? 'Может быть в любом дереве'
                 : `Подсказка: ${SPECIES[find.species]!.name.toLowerCase()}`}
             />

@@ -20,6 +20,7 @@ import { SunShafts } from './SunShafts.tsx';
 import { Terrain } from './Terrain.tsx';
 import { Undergrowth } from './Undergrowth.tsx';
 import { Warmup } from './Warmup.tsx';
+import { Caves } from './Caves.tsx';
 import { Water } from './Water.tsx';
 import { Weather } from './Weather.tsx';
 import { Wheelbarrow } from './Wheelbarrow.tsx';
@@ -51,6 +52,7 @@ export function GameCanvas() {
       <Terrain />
       <Water />
       <Boulders />
+      <Caves />
       <Grass />
       <Undergrowth />
       <Forest />

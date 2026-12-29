@@ -9,6 +9,8 @@ import { NEIGHBOURS } from '../data/neighbours.ts';
 import { YARD } from '../game/world/yard.ts';
 import { openDialog } from '../game/systems/game.ts';
 import { guide } from '../game/systems/hud.ts';
+import { tunnels } from '../game/world/caves.ts';
+import { cave } from '../game/systems/caves.ts';
 import { player } from '../game/systems/player.ts';
 import { quad } from '../game/systems/quad.ts';
 import { cart } from '../game/systems/wheelbarrow.ts';
@@ -33,6 +35,12 @@ function drawMinimap(context: CanvasRenderingContext2D): void {
   context.translate(CENTER, CENTER);
   context.rotate(player.yaw);
   context.scale(ZOOM, ZOOM);
+  if (cave.inside) {
+    drawTunnels(context);
+    context.restore();
+    drawArrow(context);
+    return;
+  }
   context.drawImage(groundMap, -(player.x + WORLD_HALF), -(player.z + WORLD_HALF));
   context.fillStyle = 'rgba(16, 45, 24, 0.6)';
   forEachTreeNear(player.x, player.z, 62, (tree) => {
@@ -83,7 +91,37 @@ function drawMinimap(context: CanvasRenderingContext2D): void {
   for (const { x, z } of NEIGHBOURS) dot(x, z, '#c9b8ff', 7);
   if (guide.goal.place) dot(guide.goal.place.x, guide.goal.place.z, colors.leaf, 9, true);
 
-  // Стрелка игрока.
+  drawArrow(context);
+}
+
+/** Схема ходов вокруг игрока: чем ярче ход, тем ближе он по высоте. */
+function drawTunnels(context: CanvasRenderingContext2D): void {
+  context.fillStyle = '#1b2226';
+  context.fillRect(-CENTER, -CENTER, SIZE, SIZE);
+  context.lineCap = 'round';
+  for (const { a, b, rough } of tunnels) {
+    const level = Math.min(Math.abs(a.y - player.y), Math.abs(b.y - player.y));
+    context.strokeStyle = rough ? '#b9a48a' : '#ffd98a';
+    context.globalAlpha = level < 6 ? 1 : level < 12 ? 0.55 : 0.28;
+    context.lineWidth = Math.min(a.r, b.r) * 1.7;
+    context.beginPath();
+    context.moveTo(a.x - player.x, a.z - player.z);
+    context.lineTo(b.x - player.x, b.z - player.z);
+    context.stroke();
+    context.fillStyle = context.strokeStyle;
+    for (const { x, z, r } of [a, b]) {
+      if (r < 3.5) continue;
+      context.beginPath();
+      context.arc(x - player.x, z - player.z, r * 0.9, 0, 7);
+      context.fill();
+    }
+  }
+  context.globalAlpha = 1;
+}
+
+function drawArrow(context: CanvasRenderingContext2D): void {
+  context.strokeStyle = colors.fir;
+  context.lineWidth = 3;
   context.fillStyle = '#fff';
   context.beginPath();
   context.moveTo(CENTER, CENTER - 14);

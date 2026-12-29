@@ -28,6 +28,10 @@ export const LOOT = {
     rolls: 2, moneyChance: 0.75, money: [15, 60], clothesChance: 0, clothes: [],
     items: [item('bandage', 3, 1, 2), item('matches', 2, 2, 4), item('coal', 2), item('stew', 2), item('medkit', 1), item('cartridges', 1.5, 2, 4)],
   },
+  minerChest: {
+    rolls: 3, moneyChance: 1, money: [40, 140], clothesChance: 0.4, clothes: ['helmet', 'bracers', 'leather'],
+    items: [item('matches', 3, 3, 6), item('stick', 2, 3, 5), item('medkit', 2), item('cartridges', 2, 3, 6), item('stew', 2, 1, 2)],
+  },
   cupboard: {
     rolls: 2, moneyChance: 0.15, money: [3, 12],
     clothesChance: 0.5, clothes: ['ushanka', 'gloves', 'mittens', 'bracers'],

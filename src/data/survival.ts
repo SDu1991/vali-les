@@ -1,8 +1,11 @@
+import { WORMS, type WormId } from './worms.ts';
+
 /** Выживание: припасы и скорость, с которой устаёт, голодает и мёрзнет лесоруб. */
 
 export type SupplyId =
   | 'berries' | 'mushrooms' | 'toadstool' | 'rawMeat' | 'friedMeat' | 'burntMeat' | 'bread' | 'stew'
-  | 'bandage' | 'medkit' | 'coal' | 'matches' | 'stick' | 'cartridges' | 'sapling';
+  | 'bandage' | 'medkit' | 'coal' | 'matches' | 'stick' | 'cartridges' | 'sapling'
+  | Exclude<WormId, 'crystalWorm'>;
 
 export type VitalId = 'health' | 'food' | 'water' | 'stamina' | 'warmth' | 'sleep';
 
@@ -81,7 +84,12 @@ export const SUPPLIES: Supply[] = [
     id: 'sapling', name: 'Саженцы', price: 12, pack: 3,
     description: 'Подойди к пню и посади. Лес вернётся, а иногда вырастет редкая порода.',
   },
-  { id: 'stick', name: 'Сухие ветки', description: 'Валяются по всему лесу. Идут в костёр.' },
+  { id: 'stick', name: 'Сухие ветки', description: 'Валяются по всему лесу. Идут в костёр и на факел.' },
+  // Червяков добавляем из их собственного списка.
+  ...WORMS.filter((worm) => !worm.treasure).map((worm): Supply => ({
+    id: worm.id as SupplyId, name: worm.name, description: worm.description, verb: 'Попробовать',
+    gives: worm.gives, poison: worm.poison, stopsBleeding: worm.stopsBleeding,
+  })),
 ];
 
 export const supply = (id: SupplyId): Supply => SUPPLIES.find((s) => s.id === id)!;

@@ -5,6 +5,7 @@ import { isNearPlace } from '../data/places.ts';
 import { ZONE, ZONES } from '../data/zones.ts';
 import { TAU, randomRange } from '../game/core/math.ts';
 import { wasteAt, wasteland } from '../game/world/plots.ts';
+import { isCut } from '../game/world/caves.ts';
 import { ModelBuilder, UP, transform } from '../game/models/ModelBuilder.ts';
 import { outdoorMaterial } from '../game/models/materials.ts';
 import { PLAY_RADIUS, distanceToPath, groundHeight, slopeAt, waterLevelAt, zoneAt } from '../game/world/terrain.ts';
@@ -91,7 +92,7 @@ export function Grass() {
     const r = Math.hypot(x, z);
     const waste = wasteAt(x, z);
     tuft.grows =
-      r > 19 && r < PLAY_RADIUS && tuft.y > waterLevelAt(x, z) && slopeAt(x, z) < 0.75 && tuft.y < 40 && distanceToPath(x, z) > 2.2 && !isNearPlace(x, z, -2.6) &&
+      r > 19 && r < PLAY_RADIUS && tuft.y > waterLevelAt(x, z) && slopeAt(x, z) < 0.75 && tuft.y < 40 && distanceToPath(x, z) > 2.2 && !isNearPlace(x, z, -2.6) && !isCut(x, z, 0.4) &&
       (zone !== ZONE.north || i % 4 === 0) && (zone !== ZONE.rocks || i % 3 === 0) &&
       // На пустоши остаётся один пучок из десяти.
       waste < 0.15 + (i % 10) * 0.085;

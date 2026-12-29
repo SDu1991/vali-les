@@ -1,5 +1,6 @@
 import { NEIGHBOURS, SHIPYARD } from '../../data/neighbours.ts';
 import { SP, SPECIES } from '../../data/species.ts';
+import { isCut } from './caves.ts';
 import { isNearPlace } from '../../data/places.ts';
 import { ZONE, ZONES } from '../../data/zones.ts';
 import { TAU, noise, seededRandom } from '../core/math.ts';
@@ -49,7 +50,7 @@ const between = (a: number, b: number): number => a + random() * (b - a);
 /** Свободно ли место: не на тропе, не в воде и не внутри дерева. */
 function isFree(x: number, z: number, radius: number): boolean {
   const r = Math.hypot(x, z);
-  if (r < 34 || r > PLAY_RADIUS - 8 || isNearPlace(x, z, radius + 1.5) || distanceToPath(x, z) < radius + 2) return false;
+  if (r < 34 || r > PLAY_RADIUS - 8 || isNearPlace(x, z, radius + 1.5) || isCut(x, z, radius + 1) || distanceToPath(x, z) < radius + 2) return false;
   if (Math.hypot(x - GRANDPA_POSITION.x, z - GRANDPA_POSITION.z) < 15) return false;
   if (waterDepth(x, z) > 0.3) return false;
   let free = true;

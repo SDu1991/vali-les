@@ -75,7 +75,7 @@ function createBatch(): { mesh: BatchedMesh; refresh: () => void; hideFar: () =>
   const hideFar = (): void => {
     structures.forEach((structure, i) => {
       const distance = Math.hypot(structure.x - view.x, structure.z - view.z) - structure.radius;
-      const level = distance > daylight.viewDistance + 15 ? 0 : distance > SMALL_DISTANCE ? 1 : 2;
+      const level = structure.underground ? (distance < 45 ? 2 : 0) : view.deep ? 0 : distance > daylight.viewDistance + 15 ? 0 : distance > SMALL_DISTANCE ? 1 : 2;
       if (level === shown[i]) return;
       shown[i] = level;
       for (const part of structure.parts) {

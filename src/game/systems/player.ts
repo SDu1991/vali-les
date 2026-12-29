@@ -1,5 +1,6 @@
 import { Vector3 } from 'three';
 import { BAGS } from '../../data/gear.ts';
+import { CAVE_LAKE } from '../../data/caves.ts';
 import { ZONE } from '../../data/zones.ts';
 import { cargoWeight } from '../../store/save.ts';
 import { sounds } from '../core/audio.ts';
@@ -11,6 +12,8 @@ import { forEachTreeNear } from '../world/forest.ts';
 import { YARD } from '../world/yard.ts';
 import { forEachObstacleNear, standingHeight } from '../world/obstacles.ts';
 import { SP } from '../../data/species.ts';
+import { caveWaterDepth, floorAt, isUnderground } from '../world/caves.ts';
+import { cave, hitsCeiling, pushFromRock } from './caves.ts';
 import { climbing, updateClimbing } from './buildings.ts';
 import { collideWithParts, floorUnder } from './destruction.ts';
 import { burst } from './particles.ts';
@@ -52,9 +55,10 @@ export const player = {
 
 let untilStep = 0;
 
-export function resetPlayer(x = 0, z = 9, yaw = 0): void {
+/** y нужен, если игрок сохранился в пещере: тогда пол ищем там, а не на вершине горы. */
+export function resetPlayer(x = 0, z = 9, yaw = 0, y?: number): void {
   Object.assign(player, {
-    x, z, yaw, y: groundHeight(x, z), pitch: -0.03, velocityX: 0, velocityY: 0, velocityZ: 0,
+    x, z, yaw, y: y === undefined ? groundHeight(x, z) : floorAt(x, y, z), pitch: -0.03, velocityX: 0, velocityY: 0, velocityZ: 0,
     knockX: 0, knockZ: 0, airborne: false, shake: 0, roll: 0,
   });
 }
@@ -81,6 +85,12 @@ export function lookDirection(): Vector3 {
 /** Выталкивает круг радиуса radius из деревьев и построек. Возвращает true при столкновении. */
 export function collide(body: { x: number; z: number }, radius: number): boolean {
   let hit = false;
+  // Под землёй деревья и камни остались высоко над головой.
+  if (body === player && cave.inside) {
+    pushFromRock(player, radius);
+    return collideWithParts(player, radius);
+  }
+  if (body === player) pushFromRock(player, radius);
   forEachTreeNear(body.x, body.z, 5, (tree) => {
     if (tree.state === 'sapling') return;
     const dx = body.x - tree.x;
@@ -114,6 +124,17 @@ export function collide(body: { x: number; z: number }, radius: number): boolean
   }
   return hit;
 }
+
+/** Сколько воды над ногами: и в озере, и в пещере. */
+export function waterUnder(x: number, y: number, z: number): number {
+  if (isUnderground(x, y, z)) return caveWaterDepth(x, y, z);
+  return Math.min(waterDepth(x, z), waterLevelAt(x, z) - y + 0.05);
+}
+export const isWet = (): boolean => waterUnder(player.x, player.y, player.z) > 0.05;
+
+/** В глубокой воде ноги не достают до дна: держимся на полметра ниже поверхности. */
+const swimHeight = (): number =>
+  (cave.inside ? (caveWaterDepth(player.x, player.y, player.z) > 0 ? CAVE_LAKE.level : -Infinity) : waterLevelAt(player.x, player.z)) - 0.55;
 
 /** Куда игрок хочет идти: клавиши плюс джойстик, каждая ось от −1 до 1. */
 export function moveIntent(): { right: number; forward: number } {
@@ -150,8 +171,8 @@ export function updateWalking(dt: number): void {
     forward /= length;
   }
 
-  const depth = waterDepth(player.x, player.z);
-  const inWater = depth > 0.05 && player.y < waterLevelAt(player.x, player.z);
+  const depth = waterUnder(player.x, player.y, player.z);
+  const inWater = isWet();
   const load = cargoWeight(inventory) / BAGS[bag]!.capacity;
   const joystickFull = Math.hypot(input.joystick.x, input.joystick.y) > 0.93;
   player.sprinting =
@@ -182,7 +203,7 @@ export function updateWalking(dt: number): void {
   avoidQuad();
 
   const ground = Math.max(
-    groundHeight(player.x, player.z), waterLevelAt(player.x, player.z) - 0.55, standingHeight(player.x, player.y, player.z),
+    floorAt(player.x, player.y, player.z), swimHeight(), cave.inside ? -Infinity : standingHeight(player.x, player.y, player.z),
     floorUnder(player.x, player.y, player.z),
   );
   if (input.keys.has('Space') && !player.airborne && !cart.held) {
@@ -191,6 +212,7 @@ export function updateWalking(dt: number): void {
   }
   if (player.airborne) {
     player.velocityY -= 14 * dt;
+    if (player.velocityY > 0 && hitsCeiling(player.x, player.y, player.z)) player.velocityY = 0;
     player.y += player.velocityY * dt;
     if (player.y <= ground) {
       player.y = ground;
@@ -220,8 +242,10 @@ function climbFactor(x: number, z: number): number {
   const length = Math.hypot(x, z);
   if (length < 0.05) return 1;
   const step = 1.1;
-  const rise = (groundHeight(player.x + (x / length) * step, player.z + (z / length) * step) - groundHeight(player.x, player.z)) / step;
+  const rise = (floorAt(player.x + (x / length) * step, player.y + 0.4, player.z + (z / length) * step) - floorAt(player.x, player.y, player.z)) / step;
   if (rise <= 0.15) return 1;
+  // В пещере всегда есть за что ухватиться рукой.
+  if (cave.inside) return Math.max(0.5, 1 - (rise - 0.15) * 0.4);
   return rise > 1.55 ? 0.12 : 1 - (rise - 0.15) * 0.46;
 }
 
@@ -241,10 +265,11 @@ const isOnFloor = (): boolean => Math.abs(player.x - YARD.cabin.x) < 2.6 && Math
 
 function footstep(): void {
   const effort = Math.min(1, player.speed / 9);
-  if (waterDepth(player.x, player.z) > 0) {
+  if (isWet()) {
     sounds.step('water', effort);
-    burst(player.x, waterLevelAt(player.x, player.z) + 0.05, player.z, { count: 5, color: 0xcfe6e2, speed: 1.5, life: 0.5 });
-  } else if (player.y > groundHeight(player.x, player.z) + 0.2 || isOnFloor()) {
+    burst(player.x, player.y + waterUnder(player.x, player.y, player.z) + 0.05, player.z, { count: 5, color: 0xcfe6e2, speed: 1.5, life: 0.5 });
+  } else if (cave.inside) sounds.step('stone', effort);
+  else if (player.y > groundHeight(player.x, player.z) + 0.2 || isOnFloor()) {
     sounds.step('wood', effort); // Идём по бревну или камню.
   } else {
     const zone = zoneAt(player.x, player.z);

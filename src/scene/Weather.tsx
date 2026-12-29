@@ -3,6 +3,7 @@ import { useMemo, useRef } from 'react';
 import { BufferAttribute, CanvasTexture, PointsMaterial } from 'three';
 import { ZONE } from '../data/zones.ts';
 import { clock } from '../game/core/clock.ts';
+import { cave } from '../game/systems/caves.ts';
 import { shelter } from '../game/systems/buildings.ts';
 import { daylight } from '../game/systems/daylight.ts';
 import { currentSeason } from '../game/systems/calendar.ts';
@@ -71,7 +72,7 @@ export function Weather() {
 
     // При смене леса старая погода гаснет, и только потом появляется новая.
     const fireflies = shown.current === ZONE.swamp ? 0.35 + daylight.night * 0.65 : 1;
-    const goal = shown.current === zone && !shelter.roofed ? air.opacity * fireflies : 0;
+    const goal = shown.current === zone && !shelter.roofed && cave.dark < 0.3 ? air.opacity * fireflies : 0;
     material.current.opacity += (goal - material.current.opacity) * Math.min(1, dt * 2.5);
     if (shown.current !== zone && material.current.opacity < 0.04) {
       shown.current = zone;

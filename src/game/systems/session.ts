@@ -14,7 +14,7 @@ export const beforeCommit: (() => void)[] = [];
 /** Записывает игру в браузер и отдаёт свежий снимок окнам React. */
 export function commit(): void {
   const { save } = session;
-  save.player = { x: player.x, z: player.z, yaw: player.yaw };
+  save.player = { x: player.x, z: player.z, yaw: player.yaw, y: player.y };
   beforeCommit.forEach((prepare) => prepare());
   writeSave(save);
   useGameStore.setState({ save: structuredClone(save) });

@@ -10,7 +10,8 @@ import { rifle } from '../game/systems/rifle.ts';
 import { quad } from '../game/systems/quad.ts';
 import { guide } from '../game/systems/hud.ts';
 import { useFrameStore, useGameStore } from '../store/gameStore.ts';
-import { updateView } from './view.ts';
+import { cave } from '../game/systems/caves.ts';
+import { setDeep, updateView } from './view.ts';
 import { FRAME_ORDER } from './frameOrder.ts';
 
 /** Ставит камеру: в меню она кружит вокруг двора, в игре стоит на месте глаз лесоруба. */
@@ -36,6 +37,7 @@ export function CameraRig() {
       camera.updateProjectionMatrix();
     }
     camera.updateMatrixWorld();
+    setDeep(cave.deep && screen !== 'menu');
     updateView(camera);
     if (screen === 'play') placeGoalMarker(camera, size.width, size.height);
   }, FRAME_ORDER.camera);

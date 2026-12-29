@@ -15,6 +15,7 @@ import { guideline } from './fellPlan.ts';
 import { questLine } from './neighbours.ts';
 import { priceFactor } from './woods.ts';
 import { currentGoal, type Goal } from './goals.ts';
+import { cave } from './caves.ts';
 import { player } from './player.ts';
 import { quad } from './quad.ts';
 import { currentSaw, isRifleInHands, isSawInHands, session } from './session.ts';
@@ -76,7 +77,7 @@ function readHud(): HudState {
     toolLabel: isRifle ? `${save.chambers}, запас ${save.supplies.cartridges ?? 0}` : saw ? `${Math.ceil(save.fuel)} с${canister}` : `${Math.ceil(save.sharpness)}%`,
     weight: cargoWeight(save.inventory),
     capacity: BAGS[save.bag]!.capacity,
-    zone: ZONES[currentZone.index]!.name,
+    zone: cave.inside ? 'Пещеры' : ZONES[currentZone.index]!.name,
     riding: quad.riding,
     cartWeight: cart.held ? cargoWeight(save.barrow) : null,
     canSwitch: save.saw > 0 || Boolean(save.gear.rifle),

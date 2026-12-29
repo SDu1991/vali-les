@@ -335,6 +335,8 @@ export const sounds = {
     playSample('reload-1', { volume: 0.7, delay: 0.75, wet: 0.05 });
     playSample('reload-3', { volume: 0.9, delay: 1.4, wet: 0.05 });
   },
+  drip: (place: Place) => playSample(['drip-1', 'drip-2', 'drip-3', 'drip-4'], { volume: 0.6, place, wet: 1.1, reach: 4 }),
+  squish: () => playSample(['squish-1', 'squish-2', 'squish-3'], { volume: 0.6, vary: 0.2 }),
   snore: () => times(2, (i) => playSample('snore-1', { volume: 0.55, delay: 0.7 + i * 1.6, wet: 0.05 })),
   yawn: () => playSample('breath-1', { volume: 0.5, rate: 0.55, vary: 0.05, wet: 0.05 }),
   rustle: (place: Place | null = null) => playSample(LEAVES, { volume: 0.7, vary: 0.2, place }),

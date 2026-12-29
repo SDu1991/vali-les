@@ -3,6 +3,7 @@ import { useMemo, useRef } from 'react';
 import { BackSide, Color, InstancedMesh, Matrix4, Mesh, MeshLambertMaterial, ShaderMaterial, Vector3 } from 'three';
 import { TAU, randomRange } from '../game/core/math.ts';
 import { daylight } from '../game/systems/daylight.ts';
+import { view } from './view.ts';
 
 const vertexShader = /* glsl */ `
   varying vec3 vDirection;
@@ -58,11 +59,13 @@ export function Sky() {
   useFrame(({ camera }) => {
     mesh.current.position.copy(camera.position);
     const { uSky, uHorizon, uSunDirection, uSunColor, uNight } = material.uniforms;
-    uSky!.value.copy(daylight.sky);
-    uHorizon!.value.copy(daylight.horizon);
+    // Глубоко в пещере вместо неба чернота: она видна там, где ход уходит в темноту.
+    const light = view.deep ? 0.012 : 1;
+    uSky!.value.copy(daylight.sky).multiplyScalar(light);
+    uHorizon!.value.copy(daylight.horizon).multiplyScalar(light);
     uSunDirection!.value.copy(daylight.sunDirection);
-    uSunColor!.value.copy(daylight.sun).multiplyScalar(daylight.isMoon ? 0.35 : 1);
-    uNight!.value = daylight.night;
+    uSunColor!.value.copy(daylight.sun).multiplyScalar(view.deep ? 0 : daylight.isMoon ? 0.35 : 1);
+    uNight!.value = view.deep ? 0 : daylight.night;
   });
 
   return (
@@ -101,6 +104,8 @@ function Clouds() {
   const material = useMemo(() => new MeshLambertMaterial({ fog: false, transparent: true }), []);
 
   useFrame(({ camera }, delta) => {
+    mesh.current.visible = !view.deep;
+    if (view.deep) return;
     material.emissive.setHex(0x9aa3aa).multiplyScalar(1 - daylight.night * 0.93);
     material.opacity = 0.9 - daylight.night * 0.45;
     for (const puff of puffs) {

@@ -72,3 +72,23 @@ export function perlin(x: number, y: number): number {
   const v = fy * fy * fy * (fy * (fy * 6 - 15) + 10);
   return lerp(lerp(corner(0, 0), corner(1, 0), u), lerp(corner(0, 1), corner(1, 1), u), v) * 1.5;
 }
+
+function hash3(x: number, y: number, z: number): number {
+  let n = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(z, 1440662683)) | 0;
+  n = Math.imul(n ^ (n >>> 13), 1274126177);
+  return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+}
+
+/** Объёмный плавный шум 0…1: из него сделаны стены пещер. */
+export function noise3(x: number, y: number, z: number): number {
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  const iz = Math.floor(z);
+  const u = smoothstep(0, 1, x - ix);
+  const v = smoothstep(0, 1, y - iy);
+  const w = smoothstep(0, 1, z - iz);
+  const layer = (k: number): number => lerp(
+    lerp(hash3(ix, iy, k), hash3(ix + 1, iy, k), u), lerp(hash3(ix, iy + 1, k), hash3(ix + 1, iy + 1, k), u), v,
+  );
+  return lerp(layer(iz), layer(iz + 1), w);
+}

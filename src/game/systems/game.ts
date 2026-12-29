@@ -8,6 +8,7 @@ import { grandpaTree, regrowForest, trees } from '../world/forest.ts';
 import { returnAnimalsHome, updateAnimals } from './animals.ts';
 import { updateAmbience } from './ambience.ts';
 import { resetBuildings, updateBuildings } from './buildings.ts';
+import { resetCave, updateCave } from './caves.ts';
 import { updateDaylight } from './daylight.ts';
 import { rebuildAll, updateDestruction } from './destruction.ts';
 import { fillOrders } from './economy.ts';
@@ -39,7 +40,7 @@ import { currentZone, updateZone } from './zones.ts';
 export function initGame(): void {
   const { save } = session;
   fillOrders(save);
-  if (save.player) resetPlayer(save.player.x, save.player.z, save.player.yaw);
+  if (save.player) resetPlayer(save.player.x, save.player.z, save.player.yaw, save.player.y);
   if (save.gear.quad) {
     const { x, z, yaw } = save.quad ?? { x: 13, z: 12, yaw: Math.PI };
     parkQuad(x, z, yaw);
@@ -76,6 +77,7 @@ export function updateGame(dt: number): void {
     updateSleep(dt);
     if (quad.riding) updateDriving(dt);
     else if (!rest.kind) updateWalking(dt);
+    updateCave(dt);
     updateBuildings(dt);
     updateCart(dt);
     settleCamera(dt);
@@ -177,6 +179,7 @@ export function restart(): void {
   rebuildAll();
   resetBuildings();
   resetSleep();
+  resetCave();
   quad.riding = false;
   cart.held = false;
   currentZone.index = 0;

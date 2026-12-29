@@ -4,6 +4,7 @@ import { DirectionalLight, Fog, HemisphereLight, Object3D, PointLight, SpotLight
 import { clock } from '../game/core/clock.ts';
 import { approach } from '../game/core/math.ts';
 import { softLook } from '../game/models/materials.ts';
+import { cave } from '../game/systems/caves.ts';
 import { daylight } from '../game/systems/daylight.ts';
 import { fireStrength, nearestFire } from '../game/systems/fires.ts';
 import { player } from '../game/systems/player.ts';
@@ -46,23 +47,25 @@ export function Daylight() {
       shadowSun.copy(sunDirection);
       requestShadows();
     }
-    updateShadowSchedule();
+    if (!cave.deep) updateShadowSchedule();
     sun.current.position.copy(position).addScaledVector(shadowSun, 120);
     sun.current.color.copy(daylight.sun);
-    sun.current.intensity = daylight.sunPower;
-    ambient.current.intensity = daylight.ambient;
+    // Под землёй солнца нет.
+    const { dark } = cave;
+    sun.current.intensity = daylight.sunPower * (1 - dark);
+    ambient.current.intensity = daylight.ambient * (1 - dark * 0.8);
     // Ночью предметы светятся слабее, иначе темнота пропадёт.
-    softLook.uGlow.value = 0.28 - night * 0.17;
+    softLook.uGlow.value = (0.28 - night * 0.17) * (1 - dark * 0.75);
     softLook.uRim.value = 0.35 - night * 0.1;
     softLook.uRimColor.value.copy(daylight.sun);
     softLook.uSunDirection.value.copy(sunDirection);
-    softLook.uSunColor.value.copy(daylight.sun).multiplyScalar(1 - night * 0.85);
+    softLook.uSunColor.value.copy(daylight.sun).multiplyScalar((1 - night * 0.85) * (1 - dark));
 
-    fog.current.color.copy(daylight.horizon);
+    fog.current.color.copy(daylight.horizon).multiplyScalar(1 - dark * 0.9);
     fog.current.far = viewDistance * (1 - night * 0.2);
     fog.current.near = viewDistance * 0.12;
 
-    const lampOn = quad.riding ? night > 0.3 : Boolean(session.save.gear.lamp) && night > 0.35;
+    const lampOn = quad.riding ? night > 0.3 : Boolean(session.save.gear.lamp) && (night > 0.35 || dark > 0.3);
     const playing = useGameStore.getState().screen !== 'menu';
     lamp.current.intensity = approach(lamp.current.intensity, lampOn && playing ? 60 : 0, 4, delta);
     lamp.current.position.copy(camera.position);
@@ -72,6 +75,11 @@ export function Daylight() {
     const { fire: source } = nearestFire(player.x, player.z);
     fire.current.position.set(source.x, source.y + 1.1, source.z);
     fire.current.intensity = (14 + night * 52) * flicker * fireStrength(source) * source.size;
+    if (cave.torch > 0 && dark > 0.2) {
+      // Факел в руке освещает сундуки и всё, что сделано не из камня.
+      fire.current.position.copy(camera.position);
+      fire.current.intensity = 40 * flicker * dark;
+    }
   });
 
   return (

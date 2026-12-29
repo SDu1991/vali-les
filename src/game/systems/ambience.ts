@@ -4,6 +4,7 @@ import { TAU, approach, randomRange, smoothstep } from '../core/math.ts';
 import { getSample } from '../core/samples.ts';
 import { groundHeight, waterDepth, waterLevelAt } from '../world/terrain.ts';
 import { animals } from './animals.ts';
+import { cave } from './caves.ts';
 import { daylight } from './daylight.ts';
 import { fireStrength, nearestFire } from './fires.ts';
 import { lookDirection, player } from './player.ts';
@@ -132,7 +133,7 @@ export function updateAmbience(dt: number, playing: boolean): void {
   moveListener(player.x, player.y + 1.65, player.z, look.x, look.z);
   setLayers(dt, playing);
   for (const layer of Object.values(layers)) layer.update(dt);
-  if (!playing) return;
+  if (!playing || cave.dark > 0.6) return;
 
   untilCall -= dt;
   if (untilCall < 0) {
@@ -154,14 +155,16 @@ function setLayers(dt: number, playing: boolean): void {
   const [chorus, woods, calm, wind] = MIX[currentZone.index]!;
   const inYard = 1 - 0.55 * (1 - smoothstep(14, 34, Math.hypot(player.x, player.z)));
   // Под рёв пилы птицы замолкают.
-  const quiet = (hands.saw === 'idle' ? 1 : 0.25) * (playing ? 1 : 0.5);
+  // Под землёй снаружи не слышно ничего.
+  const outside = 1 - cave.dark * 0.97;
+  const quiet = (hands.saw === 'idle' ? 1 : 0.25) * (playing ? 1 : 0.5) * outside;
   const day = 1 - smoothstep(0.25, 0.85, night);
   // На рассвете поют громче всего.
   const dawn = 1 + 0.5 * (1 - smoothstep(0.03, 0.14, session.save.dayTime));
   layers.chorus.target = chorus * day * dawn * quiet * inYard;
   layers.woods.target = woods * (0.35 + day * 0.65) * quiet;
   layers.calm.target = calm * (0.4 + day * 0.6) * quiet;
-  layers.wind.target = wind * (playing ? 1 : 0.6);
+  layers.wind.target = Math.max(cave.dark * 0.05, wind * outside) * (playing ? 1 : 0.6);
   const cold = currentZone.index === ZONE.north ? 0.12 : 1;
   layers.crickets.target = night * 0.2 * cold * quiet;
   layers.night.target = (night * 0.4 + (currentZone.index === ZONE.swamp ? 0.1 : 0)) * cold * quiet;
@@ -173,7 +176,7 @@ function setLayers(dt: number, playing: boolean): void {
   untilWaterSearch -= dt;
   if (untilWaterSearch < 0) {
     untilWaterSearch = 1;
-    water = findWater();
+    water = cave.inside ? null : findWater();
   }
   if (water) layers.water.place(water);
   layers.water.target = water ? 0.55 : 0;

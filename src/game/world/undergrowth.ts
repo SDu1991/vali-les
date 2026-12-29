@@ -1,3 +1,4 @@
+import { isCut } from './caves.ts';
 import { isNearPlace } from '../../data/places.ts';
 import { ZONE } from '../../data/zones.ts';
 import { clock } from '../core/clock.ts';
@@ -105,7 +106,7 @@ export function plantAt(column: number, row: number): Plant | null {
   const x = (column + 0.15 + hash2(column, row + 900) * 0.7) * PLANT_CELL;
   const z = (row + 0.15 + hash2(column + 900, row) * 0.7) * PLANT_CELL;
   const r = Math.hypot(x, z);
-  if (r < 25 || r > PLAY_RADIUS - 4 || slopeAt(x, z) > 0.95 || distanceToPath(x, z) < 1.9 || isNearPlace(x, z, -2.4)) return null;
+  if (r < 25 || r > PLAY_RADIUS - 4 || slopeAt(x, z) > 0.95 || distanceToPath(x, z) < 1.9 || isNearPlace(x, z, -2.4) || isCut(x, z, 0.8)) return null;
   const y = groundHeight(x, z);
   const zone = zoneAt(x, z);
 

@@ -2,12 +2,14 @@ import { useFrame } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
 import {
   Box3, BufferAttribute, BufferGeometry, CanvasTexture, DataTexture, Group, LinearFilter, MeshLambertMaterial, RedFormat,
-  SRGBColorSpace, Sphere, Vector3,
+  SRGBColorSpace, Sphere, Vector3, Vector4,
 } from 'three';
 import { withSoftLook } from '../game/models/materials.ts';
 import { daylight } from '../game/systems/daylight.ts';
 import { groundMap } from '../game/world/groundMap.ts';
 import { PLOTS, PLOTS_WIDTH, shown, wasteland } from '../game/world/plots.ts';
+import { FLOOR_SHARE, mouths } from '../game/world/caves.ts';
+import { view } from './view.ts';
 import { CELL_SIZE, GRID_CELLS, WORLD_HALF, heights } from '../game/world/terrain.ts';
 
 /** Земля разрезана на плитки: то, что за спиной и за туманом, не рисуется. */
@@ -76,7 +78,33 @@ function paintWaste(): void {
   wasteMap.needsUpdate = true;
 }
 
-function createGroundMaterial(): MeshLambertMaterial {
+/** Плитки, в которых есть вход в пещеру: только у них шейдер вырезает дыру. */
+const hasMouth = (tile: BufferGeometry): boolean => {
+  if (!tile.boundingBox) tile.computeBoundingBox();
+  return mouths.some(({ tunnel: { a } }) => tile.boundingBox!.distanceToPoint(corner.set(a.x, a.y, a.z)) < 16);
+};
+
+/** Та же форма входа, что и в world/caves.ts, но на языке видеокарты. */
+const CUT_SHADER = /* glsl */ `
+  uniform vec4 uMouthFrom[${mouths.length}];
+  uniform vec4 uMouthTo[${mouths.length}];
+  bool isMouth(vec3 p) {
+    for (int i = 0; i < ${mouths.length}; i++) {
+      vec4 a = uMouthFrom[i];
+      vec4 b = uMouthTo[i];
+      vec3 line = b.xyz - a.xyz;
+      float t = clamp(dot(p - a.xyz, line) / dot(line, line), 0.0, 1.0);
+      float thin = min(a.w, b.w);
+      float wide = t < 0.5 ? mix(a.w, thin, smoothstep(0.0, 0.45, t)) : mix(thin, b.w, smoothstep(0.55, 1.0, t));
+      vec3 off = p - a.xyz - line * t;
+      off.y *= 1.06;
+      // Чуть меньше самого хода, чтобы край земли перекрывал стену и не было щели.
+      if (length(off) < wide - 0.08 && p.y > a.y + line.y * t - wide * ${FLOOR_SHARE} + 0.02) return true;
+    }
+    return false;
+  }`;
+
+function createGroundMaterial(cut: boolean): MeshLambertMaterial {
   const map = new CanvasTexture(groundMap);
   map.colorSpace = SRGBColorSpace;
   map.anisotropy = 4;
@@ -86,6 +114,10 @@ function createGroundMaterial(): MeshLambertMaterial {
   material.onBeforeCompile = (shader, renderer) => {
     softLook.call(material, shader, renderer);
     shader.uniforms.uWaste = { value: wasteMap };
+    if (cut) {
+      shader.uniforms.uMouthFrom = { value: mouths.map(({ tunnel: { a } }) => new Vector4(a.x, a.y, a.z, a.r)) };
+      shader.uniforms.uMouthTo = { value: mouths.map(({ tunnel: { b } }) => new Vector4(b.x, b.y, b.z, b.r)) };
+    }
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vGround;\nvarying float vUp;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGround = position;\nvUp = normal.y;')
@@ -98,6 +130,7 @@ function createGroundMaterial(): MeshLambertMaterial {
         varying vec3 vGround;
         varying float vUp;
         uniform sampler2D uWaste;
+        ${cut ? CUT_SHADER : ''}
         float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float softNoise(vec2 p) {
           vec2 i = floor(p);
@@ -109,7 +142,8 @@ function createGroundMaterial(): MeshLambertMaterial {
       )
       .replace(
         '#include <map_fragment>',
-        `#include <map_fragment>
+        `${cut ? 'if (isMouth(vGround)) discard;' : ''}
+        #include <map_fragment>
         // Лесная подстилка: крупные пятна почвы, травинки и мелкий мусор.
         float patches = softNoise(vGround.xz * 0.33) * 0.6 + softNoise(vGround.xz * 1.3 + 7.0) * 0.4;
         float litter = softNoise(vGround.xz * 4.7) * 0.55 + softNoise(vGround.xz * 13.0) * 0.45;
@@ -157,20 +191,20 @@ function createGroundMaterial(): MeshLambertMaterial {
         normal = normalize(abs(det) * normal - sign(det) * (dFdx(relief) * r1 + dFdy(relief) * r2) * near);`,
       );
   };
-  material.customProgramCacheKey = () => 'soft-ground';
+  material.customProgramCacheKey = () => (cut ? 'soft-ground-cut' : 'soft-ground');
   return material;
 }
 
 export function Terrain() {
   const tiles = useMemo(createGroundTiles, []);
   const group = useRef<Group>(null!);
-  const material = useMemo(createGroundMaterial, []);
+  const [whole, cut] = useMemo(() => [createGroundMaterial(false), createGroundMaterial(true)], []);
   useFrame(({ camera }) => {
     paintWaste();
     group.current.children.forEach((mesh, i) => {
       const { center, radius } = tiles[i]!.boundingSphere!;
       const distance = Math.hypot(center.x - camera.position.x, center.z - camera.position.z) - radius;
-      mesh.visible = distance < daylight.viewDistance + (tiles[i]!.userData.top > 18 ? 190 : 10);
+      mesh.visible = !view.deep && distance < daylight.viewDistance + (tiles[i]!.userData.top > 18 ? 190 : 10);
     });
   });
   return (
@@ -178,7 +212,7 @@ export function Terrain() {
       <group ref={group}>
         {tiles.map((tile, i) => (
           <mesh
-            key={i} geometry={tile} material={material} receiveShadow matrixAutoUpdate={false}
+            key={i} geometry={tile} material={hasMouth(tile) ? cut : whole} receiveShadow matrixAutoUpdate={false}
             renderOrder={5} dispose={null}
           />
         ))}

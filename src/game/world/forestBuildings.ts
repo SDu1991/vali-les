@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 import { PLACES, STAND_HEIGHT, TOWER_HEIGHT, type Place } from '../../data/places.ts';
+import type { ArtifactId } from '../../data/artifacts.ts';
+import { CAVE_NODES } from '../../data/caves.ts';
+import { floorAt, mouths } from './caves.ts';
 import { StructureBuilder, barrel, chair, crate, jar, table, type Part, type Structure } from './structures.ts';
 import { groundHeight } from './terrain.ts';
 
@@ -14,7 +17,7 @@ const PLANK = 0xa8937a;
 const DARK = 0x7d6a58;
 const ROOFS = [0x7f9a6a, 0x9a7f6c, 0x6f8f86, 0x8c8f62];
 
-export type ContainerKind = 'chest' | 'cupboard' | 'lookoutBox' | 'hunterBox';
+export type ContainerKind = 'minerChest' | 'chest' | 'cupboard' | 'lookoutBox' | 'hunterBox';
 
 /** Сундук, шкаф или короб, который можно обыскать. */
 export interface Container {
@@ -25,6 +28,8 @@ export interface Container {
   /** Индекс места в PLACES. */
   place: number;
   part: Part;
+  /** Артефакт именно в этом сундуке. */
+  artifact?: ArtifactId;
 }
 
 export interface Ladder {
@@ -233,4 +238,41 @@ PLACES.forEach((place, index) => {
   if (place.kind === 'cabin') buildCabin(place, index);
   else if (place.kind === 'tower') buildTower(place, index, { height: TOWER_HEIGHT, bottom: 2.3, top: 1.65, levels: 3, post: 0.26, roof: 2.15 });
   else if (place.kind === 'stand') buildTower(place, index, { height: STAND_HEIGHT, bottom: 1.35, top: 1.1, levels: 1, post: 0.2, roof: 1.95 });
+  else if (place.kind === 'cave') buildPortal(place);
 });
+
+/** Крепь у входа в пещеру: два столба, перекладина и фонарь. Лицом наружу, гора за спиной. */
+function buildPortal(place: Place): void {
+  const { a, b: inner } = mouths.find((mouth) => mouth.name === place.name)!.tunnel;
+  /** Насколько ниже пол на этом расстоянии внутрь горы. */
+  const drop = (z: number): number => ((inner.y - a.y) / Math.hypot(inner.x - a.x, inner.z - a.z)) * Math.max(0, -z - 3.4);
+  const b = new StructureBuilder(place.name, { x: place.x, y: groundHeight(place.x, place.z), z: place.z, yaw: place.yaw });
+  for (const z of [-5.2, -8.6]) {
+    for (const x of [-1.62, 1.62]) b.beam([x, drop(z) - 0.2, z], [x * 0.93, drop(z) + 2.75, z], 0.26, DARK, { name: 'Крепь', health: 5 });
+    b.beam([-2, drop(z) + 2.86, z], [2, drop(z) + 2.86, z], 0.28, 0x9c876e, { name: 'Перекладина', health: 5 });
+  }
+  for (const x of [-1.1, 0, 1.1]) b.beam([x, drop(-4.9) + 3.06, -4.9], [x, drop(-8.9) + 3.06, -8.9], 0.16, PLANK, { name: 'Доска крепи', health: 3 });
+  b.thing([1.62, drop(-5) + 2.1, -4.98], 0, (m) => m
+    .box([0.16, 0.24, 0.16], [0, 0, 0], 0xffdf8a).box([0.2, 0.05, 0.2], [0, 0.14, 0], 0x4c545a).box([0.2, 0.05, 0.2], [0, -0.14, 0], 0x4c545a),
+  { name: 'Фонарь', matter: 'glass', health: 0.5 }, 'lantern');
+  b.finish();
+}
+
+/** Сундуки в глубине пещер. */
+const CAVE_CHESTS: { node: string; side: [x: number, z: number]; artifact?: ArtifactId }[] = [
+  { node: 'store', side: [1.4, 1.2], artifact: 'catEye' },
+  { node: 'nest', side: [2.6, 1.5], artifact: 'heartOfMountain' },
+  { node: 'nook', side: [-1, 0.9] },
+  { node: 'crystal', side: [2.2, -2.4] },
+  { node: 'great', side: [-2.4, 2.2] },
+];
+const cavePlace = PLACES.findIndex((place) => place.kind === 'cave');
+for (const { node, side, artifact } of CAVE_CHESTS) {
+  const hall = CAVE_NODES[node]!;
+  const x = hall.x + side[0];
+  const z = hall.z + side[1];
+  const b = new StructureBuilder('Сундук старателя', { x, y: floorAt(x, hall.y, z), z, yaw: side[0] });
+  const part = chest(b, [0, 0, 0], 0, 'Сундук старателя');
+  b.finish().underground = true;
+  containers.push({ key: `cave-${node}`, kind: 'minerChest', name: 'Сундук', place: cavePlace, part, artifact });
+}

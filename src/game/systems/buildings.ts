@@ -14,6 +14,7 @@ import { groundHeight } from '../world/terrain.ts';
 import { YARD } from '../world/yard.ts';
 import { artifactModel } from '../models/artifactModels.ts';
 import { launch } from './logs.ts';
+import { cave } from './caves.ts';
 import { player } from './player.ts';
 import { commit, session } from './session.ts';
 import { addSupply, flyToBackpack } from './survival.ts';
@@ -40,7 +41,7 @@ function updateShelter(): void {
   shelter.room = rooms.find((room) => {
     const dx = player.x - room.x;
     const dz = player.z - room.z;
-    return Math.abs(dx) + Math.abs(dz) < 7 && player.y < room.y + 2 &&
+    return !cave.inside && Math.abs(dx) + Math.abs(dz) < 7 && player.y < room.y + 2 &&
       Math.abs(dx * room.cos - dz * room.sin) < room.halfX && Math.abs(dx * room.sin + dz * room.cos) < room.halfZ;
   }) ?? null;
   const wasHidden = shelter.hidden;
@@ -61,7 +62,7 @@ function updateShelter(): void {
 }
 
 /** Игрок высоко над землёй: с вышки до него никому не допрыгнуть. */
-export const isOutOfReach = (): boolean => shelter.hidden || player.y - groundHeight(player.x, player.z) > 2.2;
+export const isOutOfReach = (): boolean => cave.inside || shelter.hidden || player.y - groundHeight(player.x, player.z) > 2.2;
 
 /* ---------- Двери ---------- */
 
@@ -234,7 +235,7 @@ export function search(container: Container): void {
     showToast(`Одежда: ${clothesEffect(garment)}. Переодеться можно в рюкзаке`, 'good');
   }
 
-  const hidden = PLACES[container.place]!.artifact;
+  const hidden = container.artifact ?? PLACES[container.place]!.artifact;
   if (hidden && !save.artifacts[hidden]) {
     save.artifacts[hidden] = true;
     flyToHand(hidden, from);
@@ -279,7 +280,7 @@ export function nearestBed(): { bed: Bed; distance: number } | null {
 function discover(): void {
   const { seenPlaces } = session.save;
   PLACES.forEach((place, i) => {
-    if (seenPlaces[i] || Math.hypot(place.x - player.x, place.z - player.z) > 24) return;
+    if (seenPlaces[i] || cave.inside || Math.hypot(place.x - player.x, place.z - player.z) > 24) return;
     seenPlaces[i] = true;
     showBanner(place.name);
     sounds.find();

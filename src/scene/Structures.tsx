@@ -3,9 +3,13 @@ import { useMemo, useRef, type ReactNode } from 'react';
 import { BatchedMesh, CanvasTexture, DoubleSide, Group, Matrix4, Quaternion, SRGBColorSpace, Vector3 } from 'three';
 import { solidMaterial } from '../game/models/materials.ts';
 import { debris, rubble, type Debris } from '../game/systems/destruction.ts';
-import { parts, signParts, type Part } from '../game/world/structures.ts';
+import '../game/world/forestBuildings.ts';
+import { doorMotion } from '../game/systems/buildings.ts';
+import { daylight } from '../game/systems/daylight.ts';
+import { doors, parts, signParts, structures, type Part } from '../game/world/structures.ts';
 import { SIGNS, type SignInfo } from '../game/world/yard.ts';
 import { requestShadows } from './shadowPass.ts';
+import { view } from './view.ts';
 
 const matrix = new Matrix4();
 const ONE = new Vector3(1, 1, 1);
@@ -20,9 +24,17 @@ export function Structures() {
   const batch = useMemo(createBatch, []);
   const seen = useRef(-1);
 
+  const seenDoors = useRef(-1);
+  const seenView = useRef(-1);
+
   useFrame(() => {
-    if (seen.current === rubble.version) return;
+    if (seenView.current !== view.stamp) {
+      seenView.current = view.stamp;
+      batch.hideFar();
+    }
+    if (seen.current === rubble.version && seenDoors.current === doorMotion.version) return;
     seen.current = rubble.version;
+    seenDoors.current = doorMotion.version;
     batch.refresh();
     requestShadows();
   });
@@ -39,22 +51,45 @@ export function Structures() {
   );
 }
 
-function createBatch(): { mesh: BatchedMesh; refresh: () => void } {
-  const vertices = parts.reduce((sum, p) => sum + p.geometry.getAttribute('position').count, 0);
-  const indices = parts.reduce((sum, p) => sum + p.geometry.index!.count, 0);
+/** Мелочи внутри и снаружи построек издалека не видны, м. */
+const SMALL_DISTANCE = 48;
+
+function createBatch(): { mesh: BatchedMesh; refresh: () => void; hideFar: () => void } {
+  const unique = [...new Set(parts.map((p) => p.geometry))];
+  const vertices = unique.reduce((sum, g) => sum + g.getAttribute('position').count, 0);
+  const indices = unique.reduce((sum, g) => sum + g.index!.count, 0);
   const mesh = new BatchedMesh(parts.length + SPARE, vertices, indices, solidMaterial);
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.sortObjects = false;
   mesh.frustumCulled = false;
   mesh.matrixAutoUpdate = false;
-  const shapes = parts.map((part) => mesh.addGeometry(part.geometry));
+  const ids = new Map(unique.map((geometry) => [geometry, mesh.addGeometry(geometry)]));
+  const shapes = parts.map((part) => ids.get(part.geometry)!);
   const instances = shapes.map((shape) => mesh.addInstance(shape));
   /** Вторые половинки: создаём, когда доска сломалась, и убираем, когда её починили. */
   const halves = new Map<Part, number>();
   parts.forEach((part, i) => mesh.setMatrixAt(instances[i]!, matrix.compose(part.home, part.homeTurn, ONE)));
 
+  /** Для каждой постройки: рисуется ли она и видны ли её мелкие детали. */
+  const shown = structures.map(() => 2);
+  const hideFar = (): void => {
+    structures.forEach((structure, i) => {
+      const distance = Math.hypot(structure.x - view.x, structure.z - view.z) - structure.radius;
+      const level = distance > daylight.viewDistance + 15 ? 0 : distance > SMALL_DISTANCE ? 1 : 2;
+      if (level === shown[i]) return;
+      shown[i] = level;
+      for (const part of structure.parts) {
+        mesh.setVisibleAt(instances[part.id]!, level === 2 || (level === 1 && part.half.length() > 0.62));
+      }
+      if (level) requestShadows();
+    });
+  };
+
   const disturbed = new Set<Part>();
   const refresh = (): void => {
+    for (const { part } of doors) {
+      if (part.state === 'whole') mesh.setMatrixAt(instances[part.id]!, matrix.compose(part.home, part.homeTurn, ONE));
+    }
     // Починенные детали возвращаем на место.
     for (const part of disturbed) {
       if (part.state !== 'whole') continue;
@@ -83,7 +118,7 @@ function createBatch(): { mesh: BatchedMesh; refresh: () => void } {
     }
     mesh.setMatrixAt(half, matrix);
   };
-  return { mesh, refresh };
+  return { mesh, refresh, hideFar };
 }
 
 /** Держит детей на детали: сломалась вывеска, вместе с ней упала и надпись. */

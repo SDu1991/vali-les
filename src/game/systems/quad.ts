@@ -117,7 +117,7 @@ export function updateDriving(dt: number): void {
   player.yaw += turn;
   quad.x -= Math.sin(quad.yaw) * quad.speed * dt;
   quad.z -= Math.cos(quad.yaw) * quad.speed * dt;
-  if (Math.abs(quad.speed) > 7 && Math.hypot(quad.x, quad.z) < 40) {
+  if (Math.abs(quad.speed) > 7) {
     // На скорости квадроцикл проламывает забор и мебель, но теряет ход.
     const broken = ram(quad.x, quad.z, 1.15, Math.abs(quad.speed));
     if (broken) {

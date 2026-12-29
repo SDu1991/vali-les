@@ -20,7 +20,7 @@ import { addShake, eyePosition, player } from './player.ts';
 import { quad } from './quad.ts';
 import { cart, releaseCart } from './wheelbarrow.ts';
 import { spendStamina, swingPace } from './survival.ts';
-import { commit, currentAxe, currentSaw, currentTool, isSawInHands, session } from './session.ts';
+import { commit, currentAxe, currentSaw, currentTool, hasArtifact, isSawInHands, session } from './session.ts';
 
 /** Состояние рук. По нему scene/Hands.tsx двигает топор и пилу. */
 export const hands = {
@@ -101,6 +101,7 @@ function useSaw(dt: number): void {
 function useAxe(dt: number): void {
   const { save } = session;
   const axe = currentAxe();
+  const wear = axe.wear * (hasArtifact('whetstone') ? 0.5 : 1);
   if (hands.swing < 0) {
     if (!input.attack || hands.switching > 0.2 || areHandsBusy()) return;
     hands.swing = 0;
@@ -119,11 +120,11 @@ function useAxe(dt: number): void {
     if (hands.target?.kind === 'animal') {
       const { animal } = hands.target;
       hitAnimal(animal, (axe.power / AXES[0]!.power) * 22 * (0.6 + 0.4 * (save.sharpness / 100)));
-      save.sharpness = Math.max(0, save.sharpness - axe.wear * 0.5);
+      save.sharpness = Math.max(0, save.sharpness - wear * 0.5);
       addShake(0.12);
     } else if (hands.target?.kind === 'part') {
       damagePart(hands.target.part, (axe.power / AXES[0]!.power) * (0.7 + 0.3 * (save.sharpness / 100)), eyePosition());
-      save.sharpness = Math.max(0, save.sharpness - axe.wear * 0.4);
+      save.sharpness = Math.max(0, save.sharpness - wear * 0.4);
       addShake(0.1);
     } else if (hands.target) {
       const species = SPECIES[hands.target.species]!;
@@ -131,7 +132,7 @@ function useAxe(dt: number): void {
       if (axe.tier >= species.minTier) sounds.chop(species.hardness);
       else sounds.clank();
       strike(hands.target, axe.power * sharpness, false);
-      save.sharpness = Math.max(0, save.sharpness - axe.wear);
+      save.sharpness = Math.max(0, save.sharpness - wear);
       addShake(0.09);
       if (save.sharpness < 15) warn('dull', 'Топор затупился. Точило стоит во дворе');
     } else {

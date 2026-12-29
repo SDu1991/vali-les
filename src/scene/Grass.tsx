@@ -1,6 +1,7 @@
 import { useFrame } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
 import { Color, ConeGeometry, Matrix4, Quaternion, Vector3, type BufferGeometry } from 'three';
+import { isNearPlace } from '../data/places.ts';
 import { ZONE, ZONES } from '../data/zones.ts';
 import { TAU, randomRange } from '../game/core/math.ts';
 import { ModelBuilder, UP, transform } from '../game/models/ModelBuilder.ts';
@@ -86,7 +87,7 @@ export function Grass() {
     const zone = zoneAt(x, z);
     const r = Math.hypot(x, z);
     tuft.grows =
-      r > 19 && r < PLAY_RADIUS && tuft.y > waterLevelAt(x, z) && slopeAt(x, z) < 0.75 && tuft.y < 40 && distanceToPath(x, z) > 2.2 &&
+      r > 19 && r < PLAY_RADIUS && tuft.y > waterLevelAt(x, z) && slopeAt(x, z) < 0.75 && tuft.y < 40 && distanceToPath(x, z) > 2.2 && !isNearPlace(x, z, -2.6) &&
       (zone !== ZONE.north || i % 4 === 0) && (zone !== ZONE.rocks || i % 3 === 0);
     position.set(x, tuft.y, z);
     rotation.setFromAxisAngle(UP, tuft.angle);

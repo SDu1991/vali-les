@@ -1,4 +1,5 @@
 import type { GearId } from '../data/gear.ts';
+import type { ArtifactId } from '../data/artifacts.ts';
 import type { SupplyId, VitalId } from '../data/survival.ts';
 
 /** Стопка одинаковых брёвен: штук, общий вес и общая цена. */
@@ -70,6 +71,13 @@ export interface SaveData {
   fainted: number;
   /** Сколько деталей построек и мебели сломано. */
   broken: number;
+  /** Сколько ночей прошло. */
+  days: number;
+  /** Найденные места (номера в PLACES). */
+  seenPlaces: Record<number, boolean>;
+  artifacts: Partial<Record<ArtifactId, boolean>>;
+  /** В какой день обыскан каждый сундук. */
+  looted: Record<string, number>;
 }
 
 export function createNewSave(): SaveData {
@@ -109,6 +117,10 @@ export function createNewSave(): SaveData {
     hunted: {},
     fainted: 0,
     broken: 0,
+    days: 0,
+    seenPlaces: {},
+    artifacts: {},
+    looted: {},
   };
 }
 
@@ -119,7 +131,11 @@ export function loadSave(): SaveData {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const data = JSON.parse(raw) as SaveData;
-      if (data.version === 1) return { ...createNewSave(), ...data };
+      if (data.version === 1) {
+        const fresh = createNewSave();
+        // Новые показатели, которых не было в старом сохранении, берём из новой игры.
+        return { ...fresh, ...data, vitals: { ...fresh.vitals, ...data.vitals } };
+      }
     }
   } catch {
     // Повреждённое сохранение или запрет на localStorage: начинаем сначала.

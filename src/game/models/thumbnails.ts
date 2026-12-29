@@ -1,7 +1,9 @@
 import * as THREE from 'three';
+import { ARTIFACTS } from '../../data/artifacts.ts';
 import { BAGS } from '../../data/gear.ts';
 import { SUPPLIES } from '../../data/survival.ts';
 import { AXES, SAWS } from '../../data/tools.ts';
+import { artifactModel } from './artifactModels.ts';
 import { ANIMAL_MODELS, posedAnimal } from './animalModels.ts';
 import { ModelBuilder, transform } from './ModelBuilder.ts';
 import { glossyMaterial, softLook, solidMaterial } from './materials.ts';
@@ -123,6 +125,8 @@ export function renderThumbnails(): Record<string, string> {
   shoot('canister', mesh(canister.build()), [0.15, 0.6, 0]);
 
   for (const { id } of SUPPLIES) shoot(id, mesh(supplyModel(id)), [0.45, 0.5, 0]);
+
+  for (const { id } of ARTIFACTS) shoot(id, mesh(artifactModel(id)), [0.75, 0.45, 0]);
 
   const coat = new ModelBuilder()
     .box([0.95, 1.25, 0.5], [0, 0, 0], 0xc79a6c)

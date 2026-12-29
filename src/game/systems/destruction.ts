@@ -45,6 +45,8 @@ const GRAVITY = 13;
 const ENOUGH_SUPPORT = 0.45;
 /** Через сколько секунд после последнего удара Степаныч берётся за молоток. */
 const REPAIR_AFTER = 75;
+/** Лесные постройки кто-то чинит, только когда игрок ушёл далеко. */
+const WILD_REPAIR = { after: 240, distance: 90 };
 
 const DUST: Record<Matter, number[]> = {
   wood: [0xd9b184, 0xb98a5e, 0xf0d9b4], metal: [0xc8d2d8, 0xffd98a], glass: [0xe6f8fc, 0xffffff], stone: [0xc9c9c4, 0xa9a9a4],
@@ -75,7 +77,7 @@ export function damagePart(part: Part, amount: number, from: Vector3, force = 1)
   session.save.broken++;
   release(part, from, force);
   settle(part);
-  if (clock.time - lastGrumble > 40) {
+  if (!part.structure.wild && clock.time - lastGrumble > 40) {
     lastGrumble = clock.time;
     later(0.6, () => showToast(`Степаныч: «${pick(GRUMBLES)}»`));
   }
@@ -126,6 +128,9 @@ function settle(broken: Part): void {
       }
     }
   }
+  // Высокая вышка не устоит на половине ног, даже если они связаны перекладинами.
+  const legs = structure.parts.filter((p) => p.name === 'Опора' && p.grounded);
+  if (legs.length > 2 && legs.filter((p) => p.state === 'whole').length <= legs.length / 2) connected.clear();
   const affected = new Set([...structure.parts, ...broken.touching]);
   for (const part of affected) {
     if (part.state !== 'whole' || part.grounded) continue;
@@ -215,10 +220,11 @@ function knock({ part, position }: Debris, hit: number): void {
 /* ---------- Ремонт ---------- */
 
 function considerRepair(structure: Structure): void {
-  if (clock.time - structure.hitAt < REPAIR_AFTER || !structure.parts.some((p) => p.state === 'loose')) return;
+  const { wild, hitAt } = structure;
+  if (hitAt < 0 || clock.time - hitAt < (wild ? WILD_REPAIR.after : REPAIR_AFTER) || !structure.parts.some((p) => p.state === 'loose')) return;
   const distance = Math.hypot(player.x - structure.x, player.z - structure.z);
   // При игроке внутри не чиним, чтобы не замуровать его.
-  if (distance < structure.radius + 1.5) return;
+  if (distance < (wild ? WILD_REPAIR.distance : structure.radius + 1.5)) return;
   structure.hitAt = clock.time;
   const order = structure.parts.filter((p) => p.state === 'loose').sort((a, b) => a.home.y - b.home.y);
   const pace = Math.min(0.12, 5 / order.length);
@@ -344,6 +350,23 @@ export function collideWithParts(body: { x: number; z: number; y?: number }, rad
     }
   }
   return hit;
+}
+
+/** Высота целой доски, пола или помоста под ногами, иначе −∞. */
+export function floorUnder(x: number, y: number, z: number): number {
+  let height = -Infinity;
+  for (const structure of structures) {
+    if (Math.hypot(structure.x - x, structure.z - z) > structure.radius) continue;
+    for (const part of structure.parts) {
+      if (!part.walk || part.state !== 'whole') continue;
+      const top = part.home.y + part.half.y;
+      if (top > y + 0.45 || top < height) continue;
+      inverse.copy(part.homeTurn).invert();
+      local.set(x - part.home.x, 0, z - part.home.z).applyQuaternion(inverse);
+      if (Math.abs(local.x) < part.half.x + 0.12 && Math.abs(local.z) < part.half.z + 0.12) height = top;
+    }
+  }
+  return height;
 }
 
 /** Быстрый квадроцикл таранит всё, что перед ним. Возвращает, сколько деталей сломал. */

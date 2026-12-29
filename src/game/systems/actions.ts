@@ -6,6 +6,9 @@ import { sounds } from '../core/audio.ts';
 import { waterDepth } from '../world/terrain.ts';
 import { nearestForage } from '../world/undergrowth.ts';
 import { YARD } from '../world/yard.ts';
+import {
+  climbing, nearestBed, nearestContainer, nearestDoor, nearestLadder, search, startClimbing, toggleDoor,
+} from './buildings.ts';
 import { daylight } from './daylight.ts';
 import { moveToCart, moveToTrailer, refill, refillPrice, saleValue, sellAll } from './economy.ts';
 import { openDialog } from './game.ts';
@@ -31,6 +34,7 @@ export interface Action {
 const distanceTo = (x: number, z: number): number => Math.hypot(player.x - x, player.z - z);
 
 export function findAction(): Action | null {
+  if (climbing.ladder) return null;
   const actions = quad.riding ? ridingActions() : walkingActions();
   return actions.sort((a, b) => a.distance - b.distance)[0] ?? null;
 }
@@ -74,6 +78,7 @@ function walkingActions(): Action[] {
     near(YARD.cabin.x, YARD.cabin.z, 4.8, 'Поспать до утра', sleep);
   }
   fireActions(actions);
+  if (!cart.held) buildingActions(actions);
   // Руки заняты ручками: ягоды подождут.
   if (!cart.held) wildActions(actions);
   cartActions(actions);
@@ -92,6 +97,28 @@ function walkingActions(): Action[] {
     } });
   }
   return actions;
+}
+
+/** Двери, лестницы, сундуки и кровати. */
+function buildingActions(actions: Action[]): void {
+  const door = nearestDoor();
+  if (door) {
+    actions.push({ label: door.door.goal ? 'Закрыть дверь' : 'Открыть дверь', distance: door.distance + 0.3, run: () => toggleDoor(door.door) });
+  }
+  const ladder = nearestLadder();
+  if (ladder) {
+    actions.push({
+      label: ladder.up ? 'Подняться' : 'Спуститься', distance: ladder.distance + 0.2,
+      run: () => startClimbing(ladder.ladder, ladder.up),
+    });
+  }
+  const box = nearestContainer();
+  if (box) {
+    const { container } = box;
+    actions.push({ label: `Обыскать: ${container.name.toLowerCase()}`, distance: box.distance - 0.3, run: () => search(container) });
+  }
+  const bed = daylight.night > 0.3 ? nearestBed() : null;
+  if (bed) actions.push({ label: 'Поспать до утра', distance: bed.distance, run: sleep });
 }
 
 /** Ручная тачка: взять, поставить, сложить в неё брёвна из рук. */

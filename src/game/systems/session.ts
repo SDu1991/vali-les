@@ -1,4 +1,5 @@
 import { SAWS, AXES, type Axe, type Saw } from '../../data/tools.ts';
+import type { ArtifactId } from '../../data/artifacts.ts';
 import { useGameStore } from '../../store/gameStore.ts';
 import { loadSave, writeSave, type SaveData } from '../../store/save.ts';
 import { player } from './player.ts';
@@ -14,6 +15,7 @@ export function commit(): void {
   useGameStore.setState({ save: structuredClone(save) });
 }
 
+export const hasArtifact = (id: ArtifactId): boolean => Boolean(session.save.artifacts[id]);
 export const isSawInHands = (): boolean => session.save.tool === 'saw' && session.save.saw > 0;
 export const currentSaw = (): Saw | null => SAWS[session.save.saw - 1] ?? null;
 export const currentAxe = (): Axe => AXES[session.save.axe]!;

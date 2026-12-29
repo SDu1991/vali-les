@@ -25,6 +25,8 @@ export interface Part {
   half: THREE.Vector3;
   health: number;
   maxHealth: number;
+  /** Можно ли стоять сверху: пол, помост, ступень. */
+  walk: boolean;
   /** На земле ли стоит. */
   grounded: boolean;
   /** Детали, которые её касаются, и те, на которых она держится. */
@@ -41,14 +43,17 @@ export interface Structure {
   /** Радиус круга, в который помещается постройка. */
   radius: number;
   parts: Part[];
-  /** Когда её последний раз били. */
+  /** Когда её последний раз били. −999: ещё ни разу. */
   hitAt: number;
+  /** Стоит в лесу, а не во дворе. */
+  wild: boolean;
 }
 
 interface Options {
   name?: string;
   matter?: Matter;
   health?: number;
+  walk?: boolean;
 }
 
 const WOOD = 0xc99a6b;
@@ -62,21 +67,79 @@ const HARDNESS: Record<Matter, number> = { wood: 1, metal: 1.7, glass: 0.3, ston
 export const structures: Structure[] = [];
 export const parts: Part[] = [];
 
-/** Собирает постройку. Методы похожи на ModelBuilder, но каждый вызов создаёт отдельную деталь. */
-class StructureBuilder {
-  private readonly structure: Structure;
+/** Дверь поворачивается на петлях. Закрытая не пускает ни игрока, ни зверей. */
+export interface Door {
+  part: Part;
+  hinge: THREE.Vector3;
+  closedYaw: number;
+  openYaw: number;
+  /** Насколько открыта, 0…1, и куда движется. */
+  open: number;
+  goal: 0 | 1;
+}
+export const doors: Door[] = [];
 
-  constructor(name: string) {
-    this.structure = { name, x: 0, z: 0, radius: 0, parts: [], hitAt: -999 };
+/** Одинаковым деталям хватает одной геометрии на всех: так постройки почти не занимают память. */
+const shapes = new Map<string, THREE.BufferGeometry[]>();
+/** У каждой фигуры три варианта с чуть разной яркостью, чтобы доски не сливались. */
+const VARIANTS = 3;
+let shapeCount = 0;
+function sharedShape(key: string, make: () => THREE.BufferGeometry): THREE.BufferGeometry {
+  let list = shapes.get(key);
+  if (!list) shapes.set(key, (list = []));
+  const variant = shapeCount++ % VARIANTS;
+  return (list[Math.min(variant, list.length)] ??= make());
+}
+const paintKey = (paint: Paint): string | null =>
+  typeof paint === 'number' ? String(paint) : typeof paint === 'function' ? null : paint.getHexString();
+
+/** Собирает постройку. Методы похожи на ModelBuilder, но каждый вызов создаёт отдельную деталь. */
+export class StructureBuilder {
+  private readonly structure: Structure;
+  /** Положение постройки в мире: внутри build рисуем её вокруг нуля. */
+  private readonly origin: THREE.Vector3 | null;
+  private readonly facing = new THREE.Quaternion();
+
+  constructor(name: string, spot?: { x: number; y: number; z: number; yaw: number }) {
+    this.structure = { name, x: 0, z: 0, radius: 0, parts: [], hitAt: -999, wild: Boolean(spot) };
+    this.origin = spot ? new THREE.Vector3(spot.x, spot.y, spot.z) : null;
+    if (spot) this.facing.setFromAxisAngle(Y_AXIS, spot.yaw);
+  }
+
+  /** Точка постройки в координатах мира. */
+  toWorld(x: number, y: number, z: number): THREE.Vector3 {
+    const point = new THREE.Vector3(x, y, z);
+    return this.origin ? point.applyQuaternion(this.facing).add(this.origin) : point;
+  }
+
+  /** Брус между двумя точками. */
+  beam(from: Vec, to: Vec, thickness: number, paint: Paint, options: Options = {}): Part {
+    const a = new THREE.Vector3(...from);
+    const b = new THREE.Vector3(...to);
+    const length = Math.round(a.distanceTo(b) * 100) / 100;
+    const turn = new THREE.Quaternion().setFromUnitVectors(Y_AXIS, b.clone().sub(a).normalize());
+    return this.push(
+      this.shape(`beam ${thickness} ${length}`, paint, () => new ModelBuilder().box([thickness, length, thickness], [0, 0, 0], paint).build()),
+      a.add(b).multiplyScalar(0.5), turn, new THREE.Vector3(thickness / 2, length / 2, thickness / 2), options,
+    );
+  }
+
+  private shape(key: string, paint: Paint, make: () => THREE.BufferGeometry): THREE.BufferGeometry {
+    const color = paintKey(paint);
+    return color === null ? make() : sharedShape(`${key} ${color}`, make);
   }
 
   private push(geometry: THREE.BufferGeometry, home: THREE.Vector3, turn: THREE.Quaternion, half: THREE.Vector3, options: Options): Part {
+    if (this.origin) {
+      home.applyQuaternion(this.facing).add(this.origin);
+      turn.premultiply(this.facing);
+    }
     const { name = this.structure.name, matter = 'wood' } = options;
     const thickness = [half.x, half.y, half.z].sort((a, b) => a - b)[1]! * 2;
     const health = options.health ?? (thickness < 0.14 ? 1 : thickness < 0.34 ? 2 : 3) * HARDNESS[matter];
     const part: Part = {
       id: parts.length, name, matter, structure: this.structure, geometry, home, homeTurn: turn, half,
-      health, maxHealth: health, grounded: false, touching: [], base: [], state: 'whole',
+      health, maxHealth: health, walk: options.walk ?? false, grounded: false, touching: [], base: [], state: 'whole',
     };
     parts.push(part);
     this.structure.parts.push(part);
@@ -85,7 +148,8 @@ class StructureBuilder {
 
   box(size: Vec, position: Vec, paint: Paint, rotation: Vec = [0, 0, 0], options: Options = {}): Part {
     return this.push(
-      new ModelBuilder().box(size, [0, 0, 0], paint).build(), new THREE.Vector3(...position),
+      this.shape(`box ${size.map((n) => n.toFixed(3)).join()}`, paint, () => new ModelBuilder().box(size, [0, 0, 0], paint).build()),
+      new THREE.Vector3(...position),
       new THREE.Quaternion().setFromEuler(new THREE.Euler(...rotation)),
       new THREE.Vector3(size[0] / 2, size[1] / 2, size[2] / 2), options,
     );
@@ -94,30 +158,59 @@ class StructureBuilder {
   cylinder(radii: number | [number, number], height: number, position: Vec, paint: Paint, rotation: Vec = [0, 0, 0], sides = 20, options: Options = {}): Part {
     const r = typeof radii === 'number' ? radii : Math.max(...radii);
     return this.push(
-      new ModelBuilder().cylinder(radii, height, [0, 0, 0], paint, [0, 0, 0], sides).build(), new THREE.Vector3(...position),
+      this.shape(
+        `cylinder ${radii} ${height.toFixed(3)} ${sides}`, paint,
+        () => new ModelBuilder().cylinder(radii, height, [0, 0, 0], paint, [0, 0, 0], sides).build(),
+      ),
+      new THREE.Vector3(...position),
       new THREE.Quaternion().setFromEuler(new THREE.Euler(...rotation)), new THREE.Vector3(r, height / 2, r), options,
     );
   }
 
   /** Несколько фигур, которые ломаются как одна вещь: стул целиком, бочка, банка. */
-  thing(position: Vec, yaw: number, draw: (b: ModelBuilder) => void, options: Options): Part {
-    const builder = new ModelBuilder();
-    draw(builder);
-    const geometry = builder.build();
-    geometry.computeBoundingBox();
-    const center = geometry.boundingBox!.getCenter(new THREE.Vector3());
+  thing(position: Vec, yaw: number, draw: (b: ModelBuilder) => void, options: Options, key?: string): Part {
+    const make = (): THREE.BufferGeometry => {
+      const builder = new ModelBuilder();
+      draw(builder);
+      const shape = builder.build();
+      shape.computeBoundingBox();
+      const middle = shape.boundingBox!.getCenter(new THREE.Vector3());
+      shape.translate(-middle.x, -middle.y, -middle.z);
+      shape.computeBoundingBox();
+      shape.computeBoundingSphere();
+      shape.userData.center = middle;
+      return shape;
+    };
+    // Вещи с ключом одинаковы во всех постройках.
+    const geometry = key ? sharedShape(`thing ${key}`, make) : make();
+    const center = (geometry.userData.center as THREE.Vector3).clone();
     const half = geometry.boundingBox!.getSize(new THREE.Vector3()).multiplyScalar(0.5);
-    geometry.translate(-center.x, -center.y, -center.z);
-    geometry.computeBoundingSphere();
     const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
     return this.push(geometry, center.applyQuaternion(turn).add(new THREE.Vector3(...position)), turn, half, options);
   }
 
+  /** Дверь на петлях. hinge: нижний угол, от которого полотно тянется вдоль +x при нулевом повороте. */
+  door(hinge: Vec, closedYaw: number, openYaw: number, paint: number, isOpen: boolean): Part {
+    const part = this.thing(hinge, isOpen ? openYaw : closedYaw, (m) => {
+      const dark = new THREE.Color(paint).multiplyScalar(0.76);
+      m.box([1.12, 2, 0.08], [0.56, 1, 0], paint)
+        .box([0.9, 0.08, 0.1], [0.56, 0.45, 0], dark).box([0.9, 0.08, 0.1], [0.56, 1.6, 0], dark)
+        .ball(0.05, [1, 1, 0.07], 0xffd98a).ball(0.05, [1, 1, -0.07], 0xffd98a);
+    }, { name: 'Дверь', health: 3 }, `door ${paint}`);
+    // Дверь висит на петлях и сама не падает, пока цела стена рядом.
+    const base = this.origin ? new THREE.Euler().setFromQuaternion(this.facing, 'YXZ').y : 0;
+    doors.push({
+      part, hinge: this.toWorld(...hinge), closedYaw: closedYaw + base, openYaw: openYaw + base,
+      open: isOpen ? 1 : 0, goal: isOpen ? 1 : 0,
+    });
+    return part;
+  }
+
   /** Бревенчатая стена. */
-  wall(x: number, z: number, length: number, fromRow: number, toRow: number, alongZ = false): void {
+  wall(x: number, z: number, length: number, fromRow: number, toRow: number, alongZ = false, colors: [number, number] = [0xd7aa7b, WOOD]): void {
     for (let row = fromRow; row < toRow; row++) {
       this.cylinder(
-        0.22, length, [x, row * 0.42 + 0.2, z], row & 1 ? WOOD : 0xd7aa7b,
+        0.22, length, [x, row * 0.42 + 0.2, z], colors[row & 1]!,
         [0, alongZ ? HALF_PI : 0, HALF_PI], 18, { name: 'Бревно стены' },
       );
     }
@@ -132,13 +225,13 @@ class StructureBuilder {
   }
 
   /** Треугольник под крышей: шесть досок, каждая выше короче предыдущей. */
-  gable(x: number, y: number, z: number, board: number, width: number): void {
+  gable(x: number, y: number, z: number, board: number, width: number, colors: [number, number] = [0xb48660, WOOD_DARK]): void {
     for (let i = 0; i < 6; i++) {
-      this.box([0.12, board, width * (1 - i * 0.178)], [x, y + i * board, z], i & 1 ? WOOD_DARK : 0xb48660, undefined, { name: 'Фронтон' });
+      this.box([0.12, board, width * (1 - i * 0.178)], [x, y + i * board, z], colors[i & 1]!, undefined, { name: 'Фронтон' });
     }
   }
 
-  finish(): void {
+  finish(): Structure {
     const { structure } = this;
     const bounds = new THREE.Box3();
     const boxes = structure.parts.map((part) => {
@@ -159,8 +252,10 @@ class StructureBuilder {
       if (!part.base.length) part.base = part.touching;
     });
     structures.push(structure);
+    return structure;
   }
 }
+const Y_AXIS = new THREE.Vector3(0, 1, 0);
 
 /** Коробка вокруг повёрнутой детали. */
 function worldBounds({ home, homeTurn, half }: Part): THREE.Box3 {
@@ -181,18 +276,18 @@ const build = (name: string, draw: (b: StructureBuilder) => void): void => {
 
 /* ---------- Мебель ---------- */
 
-function chair(b: StructureBuilder, x: number, z: number, yaw: number, color = 0xd0a274): void {
-  b.thing([x, 0.08, z], yaw, (m) => {
+export function chair(b: StructureBuilder, x: number, z: number, yaw: number, color = 0xd0a274, y = 0.08): void {
+  b.thing([x, y, z], yaw, (m) => {
     m.box([0.46, 0.06, 0.44], [0, 0.46, 0], color);
     for (const dx of [-0.18, 0.18]) {
       m.box([0.055, 0.46, 0.055], [dx, 0.23, 0.17], WOOD_DARK);
       m.box([0.055, 1.02, 0.055], [dx, 0.51, -0.19], WOOD_DARK);
     }
     m.box([0.42, 0.1, 0.035], [0, 0.93, -0.19], color).box([0.42, 0.08, 0.035], [0, 0.74, -0.19], color);
-  }, { name: 'Стул', health: 1 });
+  }, { name: 'Стул', health: 1 }, `chair ${color}`);
 }
 
-function table(b: StructureBuilder, x: number, z: number, width: number, depth: number, color = WOOD, y = 0.08): void {
+export function table(b: StructureBuilder, x: number, z: number, width: number, depth: number, color = WOOD, y = 0.08): void {
   for (const dx of [-1, 1]) {
     for (const dz of [-1, 1]) {
       b.box([0.09, 0.72, 0.09], [x + dx * (width / 2 - 0.1), y + 0.36, z + dz * (depth / 2 - 0.1)], WOOD_DARK, undefined, { name: 'Ножка стола' });
@@ -204,22 +299,22 @@ function table(b: StructureBuilder, x: number, z: number, width: number, depth: 
   }
 }
 
-const jar = (b: StructureBuilder, position: Vec, color: number): Part =>
+export const jar = (b: StructureBuilder, position: Vec, color: number): Part =>
   b.thing(position, 0, (m) => m
     .cylinder(0.07, 0.17, [0, 0.085, 0], color, undefined, 18)
-    .cylinder(0.055, 0.04, [0, 0.19, 0], 0xf6e8cc, undefined, 18), { name: 'Банка', matter: 'glass', health: 0.3 });
+    .cylinder(0.055, 0.04, [0, 0.19, 0], 0xf6e8cc, undefined, 18), { name: 'Банка', matter: 'glass', health: 0.3 }, `jar ${color}`);
 
-const barrel = (b: StructureBuilder, x: number, z: number, color: number, matter: Matter = 'wood', y = 0): Part =>
+export const barrel = (b: StructureBuilder, x: number, z: number, color: number, matter: Matter = 'wood', y = 0): Part =>
   b.thing([x, y, z], 0, (m) => m
     .cylinder(0.36, 0.95, [0, 0.475, 0], color, undefined, 28)
     .cylinder(0.375, 0.05, [0, 0.22, 0], METAL, undefined, 28)
-    .cylinder(0.375, 0.05, [0, 0.73, 0], METAL, undefined, 28), { name: 'Бочка', matter, health: 2 });
+    .cylinder(0.375, 0.05, [0, 0.73, 0], METAL, undefined, 28), { name: 'Бочка', matter, health: 2 }, `barrel ${color}`);
 
-const crate = (b: StructureBuilder, position: Vec, size = 0.5, yaw = 0): Part =>
+export const crate = (b: StructureBuilder, position: Vec, size = 0.5, yaw = 0): Part =>
   b.thing(position, yaw, (m) => {
     m.box([size, size, size], [0, size / 2, 0], 0xe2bd85);
     for (const dy of [0.08, 0.92]) m.box([size * 1.04, size * 0.14, size * 1.04], [0, size * dy, 0], 0xc49a68);
-  }, { name: 'Ящик', health: 1 });
+  }, { name: 'Ящик', health: 1 }, `crate ${size}`);
 
 /* ---------- Постройки ---------- */
 
@@ -321,10 +416,7 @@ build('Изба лесоруба', (b) => {
   b.wall(x + 2.7, z - 1.5, 1.8, 0, 5, true);
   b.wall(x + 2.7, z + 1.5, 1.8, 0, 5, true);
   b.wall(x + 2.7, z, 4.8, 5, rows, true);
-  b.thing([x + 2.86, 0.06, z - 0.62], 0.35, (m) => m
-    .box([1.12, 2, 0.08], [0.56, 1, 0], 0x8cc4a7)
-    .box([0.9, 0.08, 0.1], [0.56, 0.45, 0], 0x6fa98b).box([0.9, 0.08, 0.1], [0.56, 1.6, 0], 0x6fa98b)
-    .ball(0.05, [1, 1, 0.07], 0xffd98a), { name: 'Дверь', health: 2 });
+  b.door([x + 2.74, 0.06, z - 0.57], -HALF_PI, 0.35, 0x8cc4a7, true);
   for (const side of [-1, 1]) b.roof(x, 3.42, z + side * 1.5, 6.6, 3.6, side * 0.55, 0x94c892, 4);
   for (const side of [-1, 1]) b.gable(x + side * 2.7, 3.02, z, 0.2, 3.65);
   b.box([0.7, 1.4, 0.7], [x - 1.4, 4.35, z - 0.7], 0xcc9685, undefined, { name: 'Труба', matter: 'stone' });

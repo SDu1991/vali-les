@@ -1,9 +1,12 @@
-import { useEffect, useRef } from 'react';
+import Chip from '@mui/material/Chip';
+import Stack from '@mui/material/Stack';
+import { useEffect, useRef, useState } from 'react';
+import { PLACES, type PlaceKind } from '../data/places.ts';
 import { SPECIES } from '../data/species.ts';
 import { ZONES } from '../data/zones.ts';
 import { groundMap } from '../game/world/groundMap.ts';
 import { trees } from '../game/world/forest.ts';
-import { WORLD_HALF } from '../game/world/terrain.ts';
+import { WORLD_HALF, zoneAt } from '../game/world/terrain.ts';
 import { player } from '../game/systems/player.ts';
 import { quad } from '../game/systems/quad.ts';
 import { cart } from '../game/systems/wheelbarrow.ts';
@@ -21,7 +24,36 @@ const LABELS: [x: number, z: number][] = [
   [96, -440], [396, 78], [64, 440], [-392, 78],
 ];
 
-function drawMap(context: CanvasRenderingContext2D): void {
+/** Значок постройки: домик, вышка или вопрос. */
+function drawPlace(context: CanvasRenderingContext2D, kind: PlaceKind, x: number, y: number, seen: boolean): void {
+  context.save();
+  context.translate(x, y);
+  context.lineWidth = 5;
+  context.strokeStyle = colors.fir;
+  context.fillStyle = seen ? '#ffd98a' : '#dfe6da';
+  context.beginPath();
+  if (!seen) context.arc(0, 0, 14, 0, 7);
+  else if (kind === 'cabin') {
+    for (const [px, py] of [[-17, 0], [0, -18], [17, 0], [11, 0], [11, 15], [-11, 15], [-11, 0]] as const) context.lineTo(px, py);
+  } else {
+    const s = kind === 'tower' ? 1 : 0.72;
+    for (const [px, py] of [[-12, -20], [12, -20], [12, -5], [7, -5], [12, 17], [-12, 17], [-7, -5], [-12, -5]] as const) context.lineTo(px * s, py * s);
+  }
+  context.closePath();
+  context.stroke();
+  context.fill();
+  if (!seen) {
+    context.fillStyle = colors.fir;
+    context.textAlign = 'center';
+    context.font = '22px "Russo One", sans-serif';
+    context.fillText('?', 0, 8);
+  }
+  context.restore();
+}
+
+type MapMode = 'forests' | 'places';
+
+function drawMap(context: CanvasRenderingContext2D, mode: MapMode): void {
   const { save } = session;
   context.drawImage(groundMap, 0, 0, SIZE, SIZE);
   context.fillStyle = 'rgba(20, 45, 26, 0.42)';
@@ -44,6 +76,7 @@ function drawMap(context: CanvasRenderingContext2D): void {
   const title = (size: number): string => `${size}px "Russo One", sans-serif`;
 
   ZONES.forEach((zone, i) => {
+    if (mode === 'places') return;
     const [x, z] = LABELS[i]!;
     const seen = save.seenZones[i];
     label(seen ? zone.name : 'Неизвестный лес', toPixel(x), toPixel(z), title(32), seen ? '#fff' : '#c9d2cb');
@@ -64,6 +97,13 @@ function drawMap(context: CanvasRenderingContext2D): void {
     context.strokeStyle = colors.fir;
     context.stroke();
   };
+  // Лесные постройки. Где не был, там вопрос, если этот лес уже знаком.
+  PLACES.forEach((place, i) => {
+    const seen = save.seenPlaces[i];
+    if (!seen && !save.seenZones[zoneAt(place.x, place.z)]) return;
+    drawPlace(context, place.kind, toPixel(place.x), toPixel(place.z), Boolean(seen));
+    if (mode === 'places' && seen && place.kind !== 'stand') label(place.name, toPixel(place.x), toPixel(place.z) + (place.kind === 'tower' ? -28 : 44), '600 27px "Rubik Variable", sans-serif', '#ffe3b0');
+  });
   dot(0, 0, colors.leaf, 15);
   label('Двор', toPixel(0), toPixel(-16), title(30), colors.leaf);
   if (save.gear.wheelbarrow) {
@@ -94,20 +134,25 @@ function drawMap(context: CanvasRenderingContext2D): void {
 }
 
 export function MapDialog() {
+  const [mode, setMode] = useState<MapMode>('forests');
   return (
     <GameDialog title="Карта леса">
-      <MapCanvas />
+      <Stack direction="row" spacing={1} sx={{ justifyContent: 'center', mb: 1.5 }}>
+        <Chip label="Леса" color={mode === 'forests' ? 'primary' : 'default'} onClick={() => setMode('forests')} />
+        <Chip label="Избы и вышки" color={mode === 'places' ? 'primary' : 'default'} onClick={() => setMode('places')} />
+      </Stack>
+      <MapCanvas mode={mode} />
     </GameDialog>
   );
 }
 
 /** Отдельный компонент нужен, чтобы рисовать уже после того, как окно MUI появилось на странице. */
-function MapCanvas() {
+function MapCanvas({ mode }: { mode: MapMode }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const context = ref.current?.getContext('2d');
-    if (context) drawMap(context);
-  }, []);
+    if (context) drawMap(context, mode);
+  }, [mode]);
   return (
     <canvas
       ref={ref} width={SIZE} height={SIZE} aria-label="Карта леса"

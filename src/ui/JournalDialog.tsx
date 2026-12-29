@@ -4,6 +4,7 @@ import CardMedia from '@mui/material/CardMedia';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { useState } from 'react';
+import { ARTIFACTS } from '../data/artifacts.ts';
 import { ANIMALS } from '../data/animals.ts';
 import { FINDS } from '../data/finds.ts';
 import { SP, SPECIES } from '../data/species.ts';
@@ -15,7 +16,7 @@ import { CardGrid, Meters, WoodSwatch } from './CardGrid.tsx';
 import { GameDialog, Speech } from './GameDialog.tsx';
 import { StatGrid } from './StatGrid.tsx';
 
-const TABS = ['Породы', 'Звери', 'Находки', 'Успехи'];
+const TABS = ['Породы', 'Звери', 'Артефакты', 'Находки', 'Успехи'];
 
 export function JournalDialog() {
   const save = useGameStore((s) => s.save);
@@ -24,8 +25,9 @@ export function JournalDialog() {
     <GameDialog title="Журнал лесоруба" tabs={{ labels: TABS, value: tab, onChange: setTab }}>
       {tab === 0 && <SpeciesList save={save} />}
       {tab === 1 && <AnimalsList save={save} />}
-      {tab === 2 && <FindsList save={save} />}
-      {tab === 3 && <StatGrid save={save} />}
+      {tab === 2 && <ArtifactsList save={save} />}
+      {tab === 3 && <FindsList save={save} />}
+      {tab === 4 && <StatGrid save={save} />}
     </GameDialog>
   );
 }
@@ -92,6 +94,31 @@ function AnimalsList({ save }: { save: SaveData }) {
         );
       })}
     </CardGrid>
+  );
+}
+
+function ArtifactsList({ save }: { save: SaveData }) {
+  const images = useGameStore((s) => s.thumbnails);
+  return (
+    <>
+      <Speech>Артефакты лежат в сундуках лесных изб и вышек. Они действуют всегда, надевать их не нужно.</Speech>
+      <CardGrid>
+        {ARTIFACTS.map(({ id, name, effect, description, hint }) =>
+          save.artifacts[id] ? (
+            <Card key={id}>
+              <CardMedia component="img" image={images[id]} alt="" sx={{ height: 110, objectFit: 'contain', bgcolor: '#f6e8cc' }} />
+              <CardContent>
+                <Typography variant="h3" gutterBottom>{name}</Typography>
+                <Typography variant="body2" sx={{ color: 'text.secondary' }}>{description}</Typography>
+                <Typography variant="body2" sx={{ color: 'secondary.main', mt: 0.5 }}>{effect}</Typography>
+              </CardContent>
+            </Card>
+          ) : (
+            <Unknown key={id} title="Неизвестный артефакт" hint={`Где искать: ${hint.toLowerCase()}`} />
+          ),
+        )}
+      </CardGrid>
+    </>
   );
 }
 

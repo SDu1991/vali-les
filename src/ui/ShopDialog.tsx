@@ -5,6 +5,7 @@ import CardContent from '@mui/material/CardContent';
 import CardMedia from '@mui/material/CardMedia';
 import Typography from '@mui/material/Typography';
 import { useState } from 'react';
+import { CLOTHES, SLOT_NAMES, clothesEffect } from '../data/clothes.ts';
 import { BAGS, GEAR, VEHICLES, type Gear } from '../data/gear.ts';
 import { SHOPKEEPER_LINES } from '../data/phrases.ts';
 import { SUPPLIES } from '../data/survival.ts';
@@ -17,7 +18,7 @@ import { useGameStore } from '../store/gameStore.ts';
 import { CardGrid, Meters, type Meter } from './CardGrid.tsx';
 import { GameDialog, Speech } from './GameDialog.tsx';
 
-const TABS = ['Топоры', 'Бензопилы', 'Снаряжение', 'Припасы', 'Техника'];
+const TABS = ['Топоры', 'Бензопилы', 'Снаряжение', 'Одежда', 'Припасы', 'Техника'];
 
 interface Product {
   item: ShopItem;
@@ -81,6 +82,14 @@ function bagProducts(save: SaveData): Product[] {
   }];
 }
 
+function clothesProducts(save: SaveData): Product[] {
+  return CLOTHES.filter((item) => item.price).map((item) => ({
+    item: { kind: 'clothes', id: item.id }, image: item.id, name: item.name,
+    description: `${item.description} ${SLOT_NAMES[item.slot]}: ${clothesEffect(item)}.`,
+    owned: save.clothes[item.id] ? 'Куплено' : undefined,
+  }));
+}
+
 function supplyProducts(save: SaveData): Product[] {
   return SUPPLIES.filter((item) => item.price).map((item) => ({
     item: { kind: 'supply', id: item.id }, image: item.id,
@@ -93,7 +102,8 @@ function productsFor(tab: number, save: SaveData): Product[] {
   if (tab === 0) return axeProducts(save);
   if (tab === 1) return sawProducts(save);
   if (tab === 2) return [...bagProducts(save), ...GEAR.map((g) => gearProduct(g, save))];
-  if (tab === 3) return supplyProducts(save);
+  if (tab === 3) return clothesProducts(save);
+  if (tab === 4) return supplyProducts(save);
   return VEHICLES.map((v) => gearProduct(v, save));
 }
 

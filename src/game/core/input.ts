@@ -6,6 +6,8 @@ export const input = {
   keys: new Set<string>(),
   joystick: { x: 0, y: 0 },
   attack: false,
+  /** Прицеливание из ружья: правая кнопка мыши или кнопка на экране. */
+  aim: false,
   /** Накопленный поворот взгляда, его забирает player. */
   lookX: 0,
   lookY: 0,
@@ -27,7 +29,7 @@ export function addLook(dx: number, dy: number, sensitivity: number): void {
 
 export function resetInput(): void {
   input.keys.clear();
-  input.attack = false;
+  input.attack = input.aim = false;
   input.joystick.x = 0;
   input.joystick.y = 0;
 }
@@ -92,8 +94,10 @@ export function bindInput(
     if (locked) addLook(event.movementX, event.movementY, 0.0023);
     else if (lockUnavailable && event.buttons) addLook(event.movementX, event.movementY, 0.004);
   }, options);
-  window.addEventListener('mouseup', () => {
-    if (!useGameStore.getState().touch) input.attack = false;
+  window.addEventListener('mouseup', (event) => {
+    if (useGameStore.getState().touch) return;
+    if (event.button === 0) input.attack = false;
+    else if (event.button === 2) input.aim = false;
   }, options);
 
   element.addEventListener('pointerdown', (event) => {
@@ -102,6 +106,13 @@ export function bindInput(
     if (useGameStore.getState().touch === isMouse) useGameStore.setState({ touch: !isMouse });
     if (!isMouse) return;
     if (!locked && !lockUnavailable) capturePointer();
+    else if (event.button === 0) input.attack = true;
+    else if (event.button === 2) input.aim = true;
+  }, options);
+  // Пока зажата одна кнопка, pointerdown для второй не приходит, поэтому слушаем и mousedown.
+  element.addEventListener('mousedown', (event) => {
+    if (!isPlaying() || useGameStore.getState().touch || (!locked && !lockUnavailable)) return;
+    if (event.button === 2) input.aim = true;
     else if (event.button === 0) input.attack = true;
   }, options);
   element.addEventListener('contextmenu', (event) => event.preventDefault(), options);

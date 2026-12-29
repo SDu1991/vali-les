@@ -326,6 +326,17 @@ export const sounds = {
     playSample('creak1', { volume: 0.5, rate: 1.3, place });
     playSample(LEAVES, { volume: 0.4, delay: 0.25, place });
   },
+  gunshot() {
+    playSample(['gunshot-1', 'gunshot-2'], { volume: 1, rate: 0.82, vary: 0.05, wet: 0.9 });
+    noise({ duration: 0.5, from: 180, to: 60, volume: 0.5, type: 'lowpass' });
+  },
+  reload() {
+    playSample('reload-2', { volume: 0.7, wet: 0.05 });
+    playSample('reload-1', { volume: 0.7, delay: 0.75, wet: 0.05 });
+    playSample('reload-3', { volume: 0.9, delay: 1.4, wet: 0.05 });
+  },
+  snore: () => times(2, (i) => playSample('snore-1', { volume: 0.55, delay: 0.7 + i * 1.6, wet: 0.05 })),
+  yawn: () => playSample('breath-1', { volume: 0.5, rate: 0.55, vary: 0.05, wet: 0.05 }),
   rustle: (place: Place | null = null) => playSample(LEAVES, { volume: 0.7, vary: 0.2, place }),
   grind: () => times(6, (i) =>
     noise({ duration: 0.22, from: 3800, to: 5200, volume: 0.16, q: 4, delay: i * 0.2 })),

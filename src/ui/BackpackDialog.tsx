@@ -6,12 +6,13 @@ import CardMedia from '@mui/material/CardMedia';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { useState, type ReactNode } from 'react';
+import { CLOTHES, clothesEffect } from '../data/clothes.ts';
 import { BAGS } from '../data/gear.ts';
 import { SPECIES } from '../data/species.ts';
 import { CAMPFIRE, FLASK_SIPS, SUPPLIES } from '../data/survival.ts';
 import { euro } from '../format.ts';
 import { closeDialog } from '../game/systems/game.ts';
-import { campfireProblem, drinkFlask, effectText, makeCampfireHere, useSupply as consume } from '../game/systems/survival.ts';
+import { campfireProblem, changeClothes, drinkFlask, effectText, makeCampfireHere, useSupply as consume } from '../game/systems/survival.ts';
 import { cargoWeight, type SaveData } from '../store/save.ts';
 import { useGameStore } from '../store/gameStore.ts';
 import { CardGrid, WoodSwatch } from './CardGrid.tsx';
@@ -22,8 +23,8 @@ export function BackpackDialog() {
   const save = useGameStore((s) => s.save);
   const [tab, setTab] = useState(0);
   return (
-    <GameDialog title="Рюкзак" tabs={{ labels: ['Припасы', 'Брёвна'], value: tab, onChange: setTab }}>
-      {tab === 0 ? <Supplies save={save} /> : <Logs save={save} />}
+    <GameDialog title="Рюкзак" tabs={{ labels: ['Припасы', 'Одежда', 'Брёвна'], value: tab, onChange: setTab }}>
+      {tab === 0 ? <Supplies save={save} /> : tab === 1 ? <Wardrobe save={save} /> : <Logs save={save} />}
     </GameDialog>
   );
 }
@@ -63,6 +64,32 @@ function Supplies({ save }: { save: SaveData }) {
         />
       ))}
     </CardGrid>
+  );
+}
+
+/** Гардероб: по одной вещи на тело, голову и руки. */
+function Wardrobe({ save }: { save: SaveData }) {
+  const mine = CLOTHES.filter(({ id }) => save.clothes[id]);
+  return (
+    <>
+      <Speech>
+        {mine.length
+          ? 'Надеть можно по одной вещи на тело, голову и руки.'
+          : 'Пока только рубашка. Одежда продаётся в лавке, а кое-что лежит в лесных избах.'}
+      </Speech>
+      <CardGrid>
+        {mine.map((item) => {
+          const isOn = save.worn[item.slot] === item.id;
+          return (
+            <Item
+              key={item.id} image={item.id} title={isOn ? `${item.name} (надето)` : item.name}
+              text={item.description} effect={clothesEffect(item)}
+              button={{ label: isOn ? 'Снять' : 'Надеть', onClick: () => changeClothes(item.id) }}
+            />
+          );
+        })}
+      </CardGrid>
+    </>
   );
 }
 

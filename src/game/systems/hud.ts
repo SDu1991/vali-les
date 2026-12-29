@@ -1,4 +1,5 @@
 import { BAGS } from '../../data/gear.ts';
+import { RIFLE } from '../../data/rifle.ts';
 import { SPECIES } from '../../data/species.ts';
 import { ZONES } from '../../data/zones.ts';
 import {
@@ -9,8 +10,9 @@ import { world } from '../../store/worldStore.ts';
 import { damageShare } from '../world/structures.ts';
 import { findAction, type Action } from './actions.ts';
 import { currentGoal, type Goal } from './goals.ts';
+import { player } from './player.ts';
 import { quad } from './quad.ts';
-import { currentSaw, isSawInHands, session } from './session.ts';
+import { currentSaw, isRifleInHands, isSawInHands, session } from './session.ts';
 import { cart } from './wheelbarrow.ts';
 import { hands } from './toolUse.ts';
 import { currentZone } from './zones.ts';
@@ -59,19 +61,23 @@ export function publishHud(): void {
 function readHud(): HudState {
   const { save } = session;
   const saw = isSawInHands() ? currentSaw() : null;
+  const isRifle = isRifleInHands();
   const canister = save.gear.canister ? (save.canisterFull ? ' +1' : ' +0') : '';
   return {
     money: save.money,
-    isSaw: saw !== null,
-    toolLevel: saw ? save.fuel / saw.tank : save.sharpness / 100,
-    toolLabel: saw ? `${Math.ceil(save.fuel)} с${canister}` : `${Math.ceil(save.sharpness)}%`,
+    tool: isRifle ? 'rifle' : saw ? 'saw' : 'axe',
+    toolName: isRifle ? 'Патроны' : saw ? 'Бензин' : 'Острота',
+    toolLevel: isRifle ? save.chambers / RIFLE.barrels : saw ? save.fuel / saw.tank : save.sharpness / 100,
+    toolLabel: isRifle ? `${save.chambers}, запас ${save.supplies.cartridges ?? 0}` : saw ? `${Math.ceil(save.fuel)} с${canister}` : `${Math.ceil(save.sharpness)}%`,
     weight: cargoWeight(save.inventory),
     capacity: BAGS[save.bag]!.capacity,
     zone: ZONES[currentZone.index]!.name,
     riding: quad.riding,
     cartWeight: cart.held ? cargoWeight(save.barrow) : null,
-    hasSaw: save.saw > 0,
-    canFix: saw
+    canSwitch: save.saw > 0 || Boolean(save.gear.rifle),
+    canFix: isRifle
+      ? save.chambers < RIFLE.barrels && Boolean(save.supplies.cartridges)
+      : saw
       ? save.canisterFull && save.fuel < saw.tank * 0.7
       : Boolean(save.gear.stone) && save.sharpness < 70,
   };
@@ -84,6 +90,7 @@ function readVitals(): Vitals | null {
     health: Math.ceil(vitals.health), food: Math.ceil(vitals.food), water: Math.ceil(vitals.water),
     // Силы меняются часто, поэтому показываем их шагами по 4.
     stamina: Math.ceil(vitals.stamina / 4) * 4, warmth: Math.ceil(vitals.warmth),
+    sleep: Math.ceil(vitals.sleep),
     bleeding: bleeding > 0, poisoned: poison > 0,
   };
 }
@@ -93,6 +100,10 @@ function readTarget(): TargetInfo | null {
   if (!target) return null;
   if (target.kind === 'animal') {
     const { name, temper } = target.animal.kind;
+    if (isRifleInHands()) {
+      const distance = Math.hypot(target.animal.x - player.x, target.animal.z - player.z);
+      return { title: name, hint: `${Math.round(distance)} м`, hardness: null, price: null };
+    }
     return { title: name, hint: temper ? 'бей и отступай от броска' : 'добыча', hardness: null, price: null };
   }
   if (target.kind === 'part') {

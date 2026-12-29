@@ -1,3 +1,4 @@
+import BedtimeIcon from '@mui/icons-material/Bedtime';
 import BoltIcon from '@mui/icons-material/Bolt';
 import FavoriteIcon from '@mui/icons-material/Favorite';
 import RestaurantIcon from '@mui/icons-material/Restaurant';
@@ -17,6 +18,7 @@ const GAUGES: { id: VitalId; name: string; color: string; Icon: typeof BoltIcon 
   { id: 'water', name: 'Вода', color: '#8fd0f5', Icon: WaterDropIcon },
   { id: 'stamina', name: 'Силы', color: '#b9e58f', Icon: BoltIcon },
   { id: 'warmth', name: 'Тепло', color: '#ffd98a', Icon: ThermostatIcon },
+  { id: 'sleep', name: 'Бодрость', color: '#c3b4f3', Icon: BedtimeIcon },
 ];
 const LOW = 25;
 
@@ -24,7 +26,7 @@ const pulse = keyframes`
   50% { transform: scale(1.14); }
 `;
 
-/** Пять колечек: здоровье, еда, вода, силы и тепло. */
+/** Колечки: здоровье, еда, вода, силы, тепло и бодрость. */
 export function Vitals() {
   const vitals = useGameStore((s) => s.vitals);
   if (!vitals) return null;
@@ -37,12 +39,12 @@ export function Vitals() {
           <Box
             key={id} role="meter" aria-label={name} aria-valuenow={value} title={`${name}: ${value}`}
             sx={{
-              width: 38, height: 38, borderRadius: '50%', display: 'grid', placeItems: 'center',
+              width: 38, height: 38, '@media (max-width: 600px)': { width: 33, height: 33 }, borderRadius: '50%', display: 'grid', placeItems: 'center',
               animation: low ? `${pulse} 0.9s ease-in-out infinite` : 'none',
             }}
             style={{ background: `conic-gradient(${low ? '#ff6f61' : color} ${value * 3.6}deg, rgba(43, 70, 60, 0.7) 0)` }}
           >
-            <Box sx={{ width: 30, height: 30, borderRadius: '50%', bgcolor: colors.fir, display: 'grid', placeItems: 'center' }}>
+            <Box sx={{ width: '79%', height: '79%', borderRadius: '50%', bgcolor: colors.fir, display: 'grid', placeItems: 'center' }}>
               <Icon sx={{ fontSize: 18, color: low ? '#ff9d92' : color }} />
             </Box>
           </Box>
@@ -90,6 +92,31 @@ const wake = keyframes`
   100% { opacity: 0; }
 `;
 
+const doze = keyframes`
+  0% { opacity: 0; }
+  30%, 66% { opacity: 1; }
+  100% { opacity: 0; }
+`;
+
+const blink = keyframes`
+  0%, 70%, 100% { opacity: 0.35; }
+  82%, 88% { opacity: 0.92; }
+`;
+
+/** Сонному лесорубу веки кажутся тяжёлыми. */
+export function DrowsyVignette() {
+  const sleepy = useGameStore((s) => (s.vitals?.sleep ?? 100) < 20);
+  if (!sleepy) return null;
+  return (
+    <Box
+      sx={{
+        position: 'fixed', inset: 0, pointerEvents: 'none', animation: `${blink} 6s ease-in-out infinite`,
+        background: 'radial-gradient(ellipse 75% 60%, transparent 35%, #0f1713 100%)',
+      }}
+    />
+  );
+}
+
 /** Экран гаснет на пару секунд, когда лесоруб спит или теряет сознание. */
 export function Blackout() {
   const blackout = useGameStore((s) => s.blackout);
@@ -99,7 +126,8 @@ export function Blackout() {
       key={blackout.id}
       sx={{
         position: 'fixed', inset: 0, display: 'grid', placeItems: 'center', pointerEvents: 'none',
-        bgcolor: '#121c18', opacity: 0, animation: `${wake} 2.6s ease-in`,
+        bgcolor: '#121c18', opacity: 0,
+        animation: blackout.slow ? `${doze} 3.4s ease-in-out` : `${wake} 2.6s ease-in`,
       }}
     >
       <Typography variant="h2" sx={{ fontSize: 34, color: 'secondary.main' }}>{blackout.text}</Typography>

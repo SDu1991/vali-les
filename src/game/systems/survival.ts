@@ -1,8 +1,9 @@
 import { Quaternion, Vector3 } from 'three';
 import {
-  CAMPFIRE, FLASK_SIPS, HUNGER_SECONDS, ROAST, SIP_WATER, STAMINA, THIRST_SECONDS, supply,
+  CAMPFIRE, FLASK_SIPS, HUNGER_SECONDS, ROAST, SIP_WATER, SLEEP, SLEEP_SECONDS, STAMINA, THIRST_SECONDS, supply,
   type SupplyId, type VitalId,
 } from '../../data/survival.ts';
+import { clothes, type ClothesId } from '../../data/clothes.ts';
 import { ZONE } from '../../data/zones.ts';
 import { flashHurt, showBlackout, showToast, type ToastKind } from '../../store/gameStore.ts';
 import { addItem, newId, removeItem, world, type Campfire, type Roast } from '../../store/worldStore.ts';
@@ -23,8 +24,9 @@ import { launch } from './logs.ts';
 import { burst } from './particles.ts';
 import { addShake, player, resetPlayer } from './player.ts';
 import { quad } from './quad.ts';
-import { commit, hasArtifact, isSawInHands, session } from './session.ts';
+import { commit, hasArtifact, isSawInHands, session, worn } from './session.ts';
 import { releaseCart } from './wheelbarrow.ts';
+import { dropAsleep, rest } from './sleep.ts';
 import { currentZone } from './zones.ts';
 
 /** Тело лесоруба: голод, жажда, силы, тепло, раны, еда и костры. */
@@ -50,10 +52,11 @@ let tired = 0;
 let untilPulse = 1;
 const warned = new Map<string, number>();
 
-function warnOnce(key: string, text: string, every: number, kind: ToastKind = 'warn'): void {
-  if (clock.time - (warned.get(key) ?? -999) < every) return;
+function warnOnce(key: string, text: string, every: number, kind: ToastKind = 'warn'): boolean {
+  if (clock.time - (warned.get(key) ?? -999) < every) return false;
   warned.set(key, clock.time);
   showToast(text, kind);
+  return true;
 }
 
 export function resetSurvival(): void {
@@ -71,12 +74,14 @@ export function updateSurvival(dt: number): void {
 
   change('food', (-100 / HUNGER_SECONDS) * (running ? 1.7 : 1) * dt);
   change('water', (-100 / THIRST_SECONDS) * (hasArtifact('springFlask') ? 0.67 : 1) * (running ? 2 : 1) * dt);
+  change('sleep', (-100 / SLEEP_SECONDS) * (1 + daylight.night * 0.4) * dt);
+  if (vitals.sleep <= 0 && !rest.kind) dropAsleep();
   if (running) spendStamina(STAMINA.sprint * dt);
   tired = Math.max(0, tired - dt);
   if (!tired) {
     // Голодный лесоруб отдыхает дольше.
     const fed = 0.45 + 0.55 * Math.min(1, Math.min(vitals.food, vitals.water) / 35);
-    change('stamina', STAMINA.rest * fed * (hasArtifact('owlFeather') ? 1.5 : 1) * dt);
+    change('stamina', STAMINA.rest * fed * (vitals.sleep < SLEEP.drowsy ? 0.55 : 1) * (hasArtifact('owlFeather') ? 1.5 : 1) * dt);
     if (vitals.stamina > 25) player.exhausted = false;
   }
   updateWarmth(dt);
@@ -99,7 +104,7 @@ function comfort(): number {
     // В горах холоднее с каждым метром.
     : currentZone.index === ZONE.mountains ? 84 - Math.max(0, player.y - 12) * 0.9 - daylight.night * 34
     : 100 - daylight.night * 38;
-  if (session.save.gear.coat) value += 36;
+  value += worn('warmth');
   if (waterDepth(player.x, player.z) > 0.05 && !quad.riding) value -= 30;
   // Под крышей тепло, а с закрытой дверью ещё теплее.
   if (shelter.roofed) value = Math.max(value, shelter.hidden ? 84 : 66);
@@ -138,6 +143,9 @@ function pulse(): void {
   if (vitals.water < 22) warnOnce('water', 'Хочется пить. Вода есть в колодце во дворе и в болоте', 70);
   if (vitals.food < 22) warnOnce('food', 'Живот урчит. Поищи ягоды и грибы или загляни в рюкзак', 70);
   if (vitals.warmth < 30) warnOnce('cold', 'Холодно! Согрейся у костра', 45);
+  if (vitals.sleep < SLEEP.drowsy && !rest.kind) {
+    if (warnOnce('sleepy', 'Глаза слипаются. Найди кровать и выспись', 55)) sounds.yawn();
+  }
   if (player.exhausted) warnOnce('tired', 'Выдохся. Отдышись пару секунд', 25);
   if (vitals.health < 28) warnOnce('health', 'Тебе плохо! Поешь, перевяжись или иди в избу', 30);
   if (vitals.health <= 0) faint();
@@ -158,7 +166,7 @@ export function hurtPlayer(amount: number, from: { x: number; z: number } | null
     player.pitch += 0.03;
   }
   if (!isSurvivalOn()) return;
-  change('health', -amount);
+  change('health', -amount * (1 - Math.min(0.6, worn('armor'))));
   if (bleed && Math.random() < bleed) {
     session.save.bleeding = Math.max(session.save.bleeding, 25);
     showToast('Рана кровоточит. Нужен бинт (клавиша 3 или рюкзак)', 'warn');
@@ -176,7 +184,7 @@ function faint(): void {
   save.fainted++;
   Object.assign(save.vitals, {
     health: 60, stamina: 70, warmth: 90,
-    food: Math.max(45, save.vitals.food), water: Math.max(45, save.vitals.water),
+    food: Math.max(45, save.vitals.food), water: Math.max(45, save.vitals.water), sleep: Math.max(50, save.vitals.sleep),
   });
   quad.riding = false;
   releaseCart();
@@ -188,21 +196,6 @@ function faint(): void {
     fee ? `Степаныч дотащил тебя до избы. За хлопоты взял ${fee} €` : 'Степаныч дотащил тебя до избы. С пустого кармана денег не взял',
     'warn',
   );
-  commit();
-}
-
-export function sleep(): void {
-  const { save } = session;
-  save.dayTime = 0.03;
-  save.days++;
-  if (isSurvivalOn()) {
-    change('health', 45);
-    change('stamina', 100);
-    change('warmth', 100);
-    change('food', -14);
-    change('water', -16);
-  }
-  showBlackout('Доброе утро!');
   commit();
 }
 
@@ -239,7 +232,7 @@ function poison(seconds: number): void {
 }
 
 const VITAL_NAMES: Record<VitalId, string> = {
-  health: 'здоровье', food: 'еда', water: 'вода', stamina: 'силы', warmth: 'тепло',
+  health: 'здоровье', food: 'еда', water: 'вода', stamina: 'силы', warmth: 'тепло', sleep: 'бодрость',
 };
 
 /** «еда +42, силы +60» */
@@ -291,6 +284,16 @@ export function flyToBackpack(id: SupplyId, from: Vector3): void {
     geometry: supplyModel(id), sharedGeometry: true, quaternion: new Quaternion(), from,
     target: () => backpack.set(player.x, player.y + 1, player.z), delay: 0, duration: 0.35, onArrive: () => {},
   });
+}
+
+/** Надевает вещь вместо прежней или снимает, если она уже надета. */
+export function changeClothes(id: ClothesId): void {
+  const { worn: on } = session.save;
+  const { slot } = clothes(id);
+  if (on[slot] === id) delete on[slot];
+  else on[slot] = id;
+  sounds.rustle();
+  commit();
 }
 
 /* ---------- Вода ---------- */
@@ -419,5 +422,5 @@ function updateRoasts(dt: number): void {
 }
 
 /** Усталый лесоруб машет топором медленнее. */
-export const swingPace = (): number => (isSurvivalOn() && player.exhausted ? 1.45 : 1);
-export const chopCost = (): number => (isSawInHands() ? STAMINA.saw : STAMINA.chop);
+export const swingPace = (): number => (isSurvivalOn() && player.exhausted ? 1.45 : 1) * (1 - worn('grip'));
+export const chopCost = (): number => (isSawInHands() ? STAMINA.saw : STAMINA.chop * (1 - worn('grip')));

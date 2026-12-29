@@ -99,6 +99,12 @@ export const SAW_CUT = pose(0.14, -0.3, -0.7, 0.04, 0.26, -0.5);
 export const SAW_RUN = pose(0.22, -0.42, -0.5, 0.34, 0.45, -0.12);
 export const SAW_POUR = pose(0.2, -0.4, -0.52, 0.1, 0.4, 0.7);
 
+export const RIFLE_IDLE = pose(0.16, -0.19, -0.42, 0.04, 0.11, 0);
+/** Мушка чуть ниже центра, чтобы не закрывать цель. */
+export const RIFLE_AIM = pose(0, -0.092, -0.4, 0.012, 0, 0);
+export const RIFLE_RUN = pose(0.12, -0.32, -0.44, 0.32, 0.95, 0.2);
+export const RIFLE_RELOAD = pose(0.1, -0.22, -0.42, -0.42, 0.35, 0.25);
+
 /** Пружина: значение догоняет цель, проскакивает и успокаивается. Так движется всё, у чего есть вес. */
 export class Spring {
   value = 0;

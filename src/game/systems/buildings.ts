@@ -1,12 +1,13 @@
 import { Quaternion, Vector3 } from 'three';
 import { artifact, type ArtifactId } from '../../data/artifacts.ts';
+import { clothes, clothesEffect, type Clothes, type ClothesId } from '../../data/clothes.ts';
 import { LOOT, RESTOCK_DAYS, type LootTable } from '../../data/loot.ts';
 import { PLACES } from '../../data/places.ts';
 import { supply } from '../../data/survival.ts';
 import { euro } from '../../format.ts';
 import { showBanner, showToast } from '../../store/gameStore.ts';
 import { sounds } from '../core/audio.ts';
-import { approach, clamp, randomRange } from '../core/math.ts';
+import { approach, clamp, pick, randomRange } from '../core/math.ts';
 import { beds, containers, ladders, rooms, type Bed, type Container, type Ladder, type Room } from '../world/forestBuildings.ts';
 import { doors, structures, type Door } from '../world/structures.ts';
 import { groundHeight } from '../world/terrain.ts';
@@ -23,6 +24,8 @@ import { addSupply, flyToBackpack } from './survival.ts';
 
 const home = structures.find((s) => s.name === 'Изба лесоруба')!;
 rooms.push({ structure: home, x: YARD.cabin.x, y: 0, z: YARD.cabin.z, sin: 0, cos: 1, halfX: 2.7, halfZ: 2.4 });
+
+beds.push({ part: home.parts.find((p) => p.name === 'Кровать')!, structure: home });
 
 export const shelter = {
   room: null as Room | null,
@@ -223,6 +226,14 @@ export function search(container: Container): void {
   }
   showToast(`${container.name}: ${found.join(', ')}`, 'good');
 
+  const garment = findClothes(container.place, table);
+  if (garment) {
+    save.clothes[garment.id] = true;
+    save.worn[garment.slot] ??= garment.id;
+    showBanner(garment.name);
+    showToast(`Одежда: ${clothesEffect(garment)}. Переодеться можно в рюкзаке`, 'good');
+  }
+
   const hidden = PLACES[container.place]!.artifact;
   if (hidden && !save.artifacts[hidden]) {
     save.artifacts[hidden] = true;
@@ -233,6 +244,15 @@ export function search(container: Container): void {
     sounds.find();
   }
   commit();
+}
+
+/** Одежда, которой ещё нет. Плащ лешего ждёт только в скиту. */
+function findClothes(place: number, table: LootTable): Clothes | null {
+  const { save } = session;
+  const missing = (id: ClothesId): boolean => !save.clothes[id];
+  if (PLACES[place]!.name === 'Скит в чаще' && missing('leshy')) return clothes('leshy');
+  const pool = table.clothes.filter(missing);
+  return pool.length && Math.random() < table.clothesChance ? clothes(pick(pool)) : null;
 }
 
 /** Артефакт медленно подлетает к игроку: его стоит рассмотреть. */

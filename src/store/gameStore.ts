@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import type { VitalId } from '../data/survival.ts';
-import { createNewSave, type SaveData } from './save.ts';
+import { createNewSave, type SaveData, type Tool } from './save.ts';
 
 /**
  * Мост между движком и React.
@@ -31,7 +31,8 @@ export interface TargetInfo {
 
 export interface HudState {
   money: number;
-  isSaw: boolean;
+  tool: Tool;
+  toolName: string;
   /** Острота топора или бензин, 0…1. */
   toolLevel: number;
   toolLabel: string;
@@ -41,7 +42,7 @@ export interface HudState {
   riding: boolean;
   /** Груз тачки, кг. null, если игрок её не держит. */
   cartWeight: number | null;
-  hasSaw: boolean;
+  canSwitch: boolean;
   canFix: boolean;
 }
 
@@ -55,7 +56,7 @@ interface GameStore {
   /** null, если выживание выключено. */
   vitals: Vitals | null;
   /** Экран на секунду гаснет: сон или обморок. */
-  blackout: { id: number; text: string } | null;
+  blackout: { id: number; text: string; slow: boolean } | null;
   screen: Screen;
   dialog: DialogId | null;
   touch: boolean;
@@ -87,8 +88,8 @@ export const useGameStore = create<GameStore>()(() => ({
   pointer: 'free',
   quality: 0,
   hud: {
-    money: 0, isSaw: false, toolLevel: 1, toolLabel: '100%', weight: 0, capacity: 42,
-    zone: '', riding: false, cartWeight: null, hasSaw: false, canFix: false,
+    money: 0, tool: 'axe', toolName: 'Острота', toolLevel: 1, toolLabel: '100%', weight: 0, capacity: 42,
+    zone: '', riding: false, cartWeight: null, canSwitch: false, canFix: false,
   },
   goal: '',
   target: null,
@@ -126,8 +127,9 @@ export function showBanner(text: string): void {
   useGameStore.setState({ banner: { id: nextId++, text } });
 }
 
-export function showBlackout(text: string): void {
-  useGameStore.setState({ blackout: { id: nextId++, text } });
+/** slow: глаза закрываются постепенно, как перед сном. */
+export function showBlackout(text: string, slow = false): void {
+  useGameStore.setState({ blackout: { id: nextId++, text, slow } });
 }
 
 export function flashHurt(): void {

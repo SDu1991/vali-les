@@ -1,3 +1,4 @@
+import AdjustIcon from '@mui/icons-material/Adjust';
 import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
 import BuildIcon from '@mui/icons-material/Build';
 import SwapHorizIcon from '@mui/icons-material/SwapHoriz';
@@ -12,7 +13,8 @@ import { colors } from '../theme.ts';
 
 /** Управление пальцами: слева джойстик, справа взгляд и кнопки. */
 export function TouchControls() {
-  const hasSaw = useGameStore((s) => s.hud.hasSaw);
+  const canSwitch = useGameStore((s) => s.hud.canSwitch);
+  const isRifle = useGameStore((s) => s.hud.tool === 'rifle');
   const canFix = useGameStore((s) => s.hud.canFix);
   return (
     <Box sx={{ position: 'fixed', inset: 0, touchAction: 'none' }}>
@@ -20,7 +22,12 @@ export function TouchControls() {
       <Joystick />
       <AttackButton />
       <RoundButton label="Прыжок" right={126} bottom={34} onPress={jump}><ArrowUpwardIcon /></RoundButton>
-      {hasSaw && (
+      {isRifle && (
+        <RoundButton label="Прицелиться" right={184} bottom={74} onPress={toggleAim}>
+          <AdjustIcon />
+        </RoundButton>
+      )}
+      {canSwitch && (
         <RoundButton label="Сменить инструмент" right={112} bottom={102} onPress={switchTool}>
           <SwapHorizIcon />
         </RoundButton>
@@ -32,6 +39,11 @@ export function TouchControls() {
       )}
     </Box>
   );
+}
+
+/** Первое нажатие вскидывает ружьё, второе опускает. */
+function toggleAim(): void {
+  input.aim = !input.aim;
 }
 
 function jump(): void {

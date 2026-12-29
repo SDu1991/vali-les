@@ -1,6 +1,9 @@
+import { PLACES } from '../../data/places.ts';
 import { ZONE } from '../../data/zones.ts';
 import { cargoCount } from '../../store/save.ts';
 import { GRANDPA_POSITION } from '../world/terrain.ts';
+import { daylight } from './daylight.ts';
+import { nearestKnownBed } from './sleep.ts';
 import { session } from './session.ts';
 
 /** Подсказка «что делать дальше». Если задано место, над ним висит метка. */
@@ -13,6 +16,11 @@ const SAWMILL = { name: 'Приёмка', x: 11, z: -7 };
 const SHOP = { name: 'Лавка', x: -11, z: -5.5 };
 
 export function currentGoal(): Goal {
+  // Ночью выспаться важнее всего остального.
+  if (session.save.survival && daylight.night > 0.4 && session.save.vitals.sleep < 70) {
+    const { home } = nearestKnownBed((bed) => !bed.structure.wild || PLACES.some((p, i) => p.name === bed.structure.name && session.save.seenPlaces[i])).part;
+    return { text: 'Стемнело. Иди в избу, ложись в кровать и выспись.', place: { name: 'Кровать', x: home.x, z: home.z } };
+  }
   const { stats, inventory, axe, saw, gear, money, seenZones, finished } = session.save;
   if (!stats.trees) return { text: 'Найди дерево, наведись на ствол и руби. Бить можно, удерживая удар.' };
   if (!stats.cuts) return { text: 'Распили упавший ствол по оранжевым меткам.' };

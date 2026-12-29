@@ -1,3 +1,4 @@
+import type { ClothesId, Slot } from '../data/clothes.ts';
 import type { GearId } from '../data/gear.ts';
 import type { ArtifactId } from '../data/artifacts.ts';
 import type { SupplyId, VitalId } from '../data/survival.ts';
@@ -19,6 +20,8 @@ export interface Order {
   bonus: number;
 }
 
+export type Tool = 'axe' | 'saw' | 'rifle';
+
 /** Всё, что сохраняется между запусками. */
 export interface SaveData {
   version: 1;
@@ -28,7 +31,7 @@ export interface SaveData {
   saw: number;
   bag: number;
   gear: Partial<Record<GearId, boolean>>;
-  tool: 'axe' | 'saw';
+  tool: Tool;
   /** Острота топора, 0…100. */
   sharpness: number;
   /** Остаток бензина в секундах. */
@@ -71,6 +74,11 @@ export interface SaveData {
   fainted: number;
   /** Сколько деталей построек и мебели сломано. */
   broken: number;
+  /** Патроны в стволах, 0…2. */
+  chambers: number;
+  clothes: Partial<Record<ClothesId, boolean>>;
+  /** Что надето. */
+  worn: Partial<Record<Slot, ClothesId>>;
   /** Сколько ночей прошло. */
   days: number;
   /** Найденные места (номера в PLACES). */
@@ -109,7 +117,7 @@ export function createNewSave(): SaveData {
     finished: false,
     muted: false,
     survival: true,
-    vitals: { health: 100, food: 85, water: 85, stamina: 100, warmth: 100 },
+    vitals: { health: 100, food: 85, water: 85, stamina: 100, warmth: 100, sleep: 100 },
     bleeding: 0,
     poison: 0,
     supplies: { bread: 2, bandage: 1, matches: 3 },
@@ -117,6 +125,9 @@ export function createNewSave(): SaveData {
     hunted: {},
     fainted: 0,
     broken: 0,
+    chambers: 0,
+    clothes: {},
+    worn: {},
     days: 0,
     seenPlaces: {},
     artifacts: {},
@@ -134,7 +145,14 @@ export function loadSave(): SaveData {
       if (data.version === 1) {
         const fresh = createNewSave();
         // Новые показатели, которых не было в старом сохранении, берём из новой игры.
-        return { ...fresh, ...data, vitals: { ...fresh.vitals, ...data.vitals } };
+        const save = { ...fresh, ...data, vitals: { ...fresh.vitals, ...data.vitals } };
+        // Тулуп раньше был снаряжением, теперь это одежда.
+        const gear = data.gear as Partial<Record<string, boolean>>;
+        if (gear.coat && !save.clothes.coat) {
+          save.clothes.coat = true;
+          save.worn.body = 'coat';
+        }
+        return save;
       }
     }
   } catch {

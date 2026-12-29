@@ -21,6 +21,7 @@ import { player, resetPlayer, settleCamera, updateLook, updateWalking } from './
 import { parkQuad, quad, updateDriving } from './quad.ts';
 import { commit, isSawInHands, session } from './session.ts';
 import { fixTool, hands, refreshHands, switchTool, updateCuttingTrees, updateTool } from './toolUse.ts';
+import { resetSleep, rest, updateSleep } from './sleep.ts';
 import {
   drinkFlask, eatBest, healBest, resetSurvival, updateSurvival,
 } from './survival.ts';
@@ -66,13 +67,14 @@ export function updateGame(dt: number): void {
   if (playing) {
     session.save.stats.seconds += dt;
     updateLook();
+    updateSleep(dt);
     if (quad.riding) updateDriving(dt);
-    else updateWalking(dt);
+    else if (!rest.kind) updateWalking(dt);
     updateBuildings(dt);
     updateCart(dt);
     settleCamera(dt);
     updateSurvival(dt);
-    updateTool(dt);
+    if (!rest.kind) updateTool(dt);
     updateLoose(dt);
     updateAnimals(dt);
     updateZone(dt);
@@ -162,6 +164,7 @@ export function restart(): void {
   resetSurvival();
   rebuildAll();
   resetBuildings();
+  resetSleep();
   quad.riding = false;
   cart.held = false;
   currentZone.index = 0;

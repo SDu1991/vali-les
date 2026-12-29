@@ -14,6 +14,7 @@ import { climbing, updateClimbing } from './buildings.ts';
 import { collideWithParts, floorUnder } from './destruction.ts';
 import { burst } from './particles.ts';
 import { quad } from './quad.ts';
+import { rifle } from './rifle.ts';
 import { hasArtifact, session } from './session.ts';
 import { cart, cartLoad } from './wheelbarrow.ts';
 
@@ -125,8 +126,10 @@ export function moveIntent(): { right: number; forward: number } {
 
 /** Применяет накопленный поворот мыши или пальца. */
 export function updateLook(): void {
-  player.yaw -= input.lookX;
-  player.pitch = clamp(player.pitch - input.lookY, -1.45, 1.4);
+  // Через прицел взгляд движется спокойнее.
+  const calm = 1 - rifle.aim * 0.5;
+  player.yaw -= input.lookX * calm;
+  player.pitch = clamp(player.pitch - input.lookY * calm, -1.45, 1.4);
   input.lookX = 0;
   input.lookY = 0;
 }
@@ -156,6 +159,7 @@ export function updateWalking(dt: number): void {
     (gear.boots2 ? 1.3 : gear.boots1 ? 1.15 : 1) *
     (hasArtifact('swiftBoots') ? 1.1 : 1) *
     (1 - load * 0.12) *
+    (1 - rifle.aim * 0.5) *
     (cart.held ? 0.94 - cartLoad() * 0.2 : 1) *
     (inWater && !gear.boots2 ? (depth > 0.35 ? 0.6 : 0.82) : 1);
 

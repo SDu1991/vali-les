@@ -13,7 +13,7 @@ import { burst } from './particles.ts';
 import { hurtPlayer, isSurvivalOn } from './survival.ts';
 import { collide, eyePosition, lookDirection, player } from './player.ts';
 import { quad } from './quad.ts';
-import { commit, hasArtifact, isSawInHands, session } from './session.ts';
+import { commit, hasArtifact, isSawInHands, session, stealth } from './session.ts';
 import { sounds } from '../core/audio.ts';
 
 /** Поведение зверей: гуляют, щиплют траву, убегают от шума, а хищники нападают. */
@@ -122,6 +122,15 @@ export function scareAnimals(x: number, z: number, radius: number): void {
   }
 }
 
+/** Выстрел: мирные звери бегут, часть хищников тоже. В кого попали, тот решает сам. */
+export function alarmAnimals(x: number, z: number, radius: number, hit?: Animal): void {
+  for (const animal of animals) {
+    if (animal === hit || animal.mood === 'dead' || Math.hypot(animal.x - x, animal.z - z) > radius) continue;
+    const { temper } = animal.kind;
+    if (!temper || (temper === 'hunter' && Math.random() < 0.45)) flee(animal, x, z, randomRange(3, 6));
+  }
+}
+
 function flee(animal: Animal, x: number, z: number, seconds: number): void {
   if (animal.mood !== 'flee') sounds.animal(animal.kind.id, animal.x, animal.y, animal.z);
   animal.mood = 'flee';
@@ -166,7 +175,7 @@ function playerNoise(): number {
 function think(animal: Animal, distance: number, dt: number): void {
   const { kind } = animal;
   animal.timer -= dt;
-  const alarm = kind.shyDistance * playerNoise();
+  const alarm = kind.shyDistance * playerNoise() * stealth();
   if (kind.temper && isSurvivalOn()) fight(animal, distance, dt);
   else if (kind.shyDistance > 0 && distance < alarm) flee(animal, player.x, player.z, 2);
   const toPlayer = Math.atan2(animal.x - player.x, animal.z - player.z);
@@ -254,7 +263,7 @@ function fight(animal: Animal, distance: number, dt: number): void {
   }
   if (hunting || safe || scared) return;
 
-  const sight = (kind.sight ?? 0) * (1 + daylight.night * 0.5) * (hasArtifact('wolfCharm') ? 0.5 : 1);
+  const sight = (kind.sight ?? 0) * (1 + daylight.night * 0.5) * (hasArtifact('wolfCharm') ? 0.5 : 1) * stealth();
   // Кабан и медведь терпят, пока к ним не подойдут вплотную.
   const crowded = kind.temper === 'guard' && distance < kind.radius + 2.2 && animal.mood === 'watch' && animal.timer < -1.6;
   if (crowded) animal.anger = 9;

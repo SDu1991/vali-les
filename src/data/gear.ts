@@ -1,3 +1,5 @@
+import { RIFLE } from './rifle.ts';
+
 /** Рюкзаки, снаряжение и техника. */
 
 export interface Bag {
@@ -16,7 +18,7 @@ export const BAGS: Bag[] = [
 ];
 
 export type GearId =
-  | 'boots1' | 'boots2' | 'stone' | 'lamp' | 'canister' | 'quad' | 'bigTrailer' | 'coat' | 'flask' | 'wheelbarrow';
+  | 'boots1' | 'boots2' | 'stone' | 'lamp' | 'canister' | 'quad' | 'bigTrailer' | 'flask' | 'wheelbarrow' | 'rifle' | 'sleepingBag';
 
 export interface Gear {
   id: GearId;
@@ -31,7 +33,8 @@ export const GEAR: Gear[] = [
   { id: 'boots1', name: 'Крепкие сапоги', price: 160, description: 'Ходишь и бегаешь на 15% быстрее.' },
   { id: 'stone', name: 'Точильный камень', price: 120, description: 'Точи топор прямо в лесу.' },
   { id: 'flask', name: 'Большая фляга', price: 85, description: 'Шесть глотков вместо трёх.' },
-  { id: 'coat', name: 'Тулуп', price: 210, description: 'На севере и ночью мёрзнешь гораздо медленнее.' },
+  { id: 'rifle', name: 'Охотничье ружьё', price: RIFLE.price, description: 'Двустволка: бьёт на 90 метров. В комплекте 8 патронов. Прицел: правая кнопка мыши.' },
+  { id: 'sleepingBag', name: 'Спальник', price: 75, description: 'Спи прямо в лесу: у костра, на вышке или под любой крышей.' },
   { id: 'lamp', name: 'Налобный фонарь', price: 60, description: 'Светит сам, как только стемнеет.' },
   {
     id: 'canister', name: 'Канистра', price: 480,

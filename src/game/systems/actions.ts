@@ -9,15 +9,15 @@ import { YARD } from '../world/yard.ts';
 import {
   climbing, nearestBed, nearestContainer, nearestDoor, nearestLadder, search, startClimbing, toggleDoor,
 } from './buildings.ts';
-import { daylight } from './daylight.ts';
 import { moveToCart, moveToTrailer, refill, refillPrice, saleValue, sellAll } from './economy.ts';
 import { openDialog } from './game.ts';
 import { nearestFire } from './fires.ts';
 import { player } from './player.ts';
 import { dismountQuad, isTrailerAtSawmill, mountQuad, quad, trailerFreeSpace } from './quad.ts';
+import { canSleep, canUseBag, rest, sleepInBag, sleepInBed, sleepLabel } from './sleep.ts';
 import { commit, session } from './session.ts';
 import {
-  boilFlask, canRoast, countOf, drinkFromWell, feedFire, fillFlask, flaskSize, harvest, putRoast, readyRoast, sleep,
+  boilFlask, canRoast, countOf, drinkFromWell, feedFire, fillFlask, flaskSize, harvest, putRoast, readyRoast,
   takeRoast,
 } from './survival.ts';
 
@@ -34,7 +34,7 @@ export interface Action {
 const distanceTo = (x: number, z: number): number => Math.hypot(player.x - x, player.z - z);
 
 export function findAction(): Action | null {
-  if (climbing.ladder) return null;
+  if (climbing.ladder || rest.kind) return null;
   const actions = quad.riding ? ridingActions() : walkingActions();
   return actions.sort((a, b) => a.distance - b.distance)[0] ?? null;
 }
@@ -74,9 +74,6 @@ function walkingActions(): Action[] {
   }
   const price = refillPrice();
   if (price > 0) near(YARD.fuel.x, YARD.fuel.z + 1.5, 4, `Заправиться: ${euro(price)}`, refill);
-  if (daylight.night > 0.3) {
-    near(YARD.cabin.x, YARD.cabin.z, 4.8, 'Поспать до утра', sleep);
-  }
   fireActions(actions);
   if (!cart.held) buildingActions(actions);
   // Руки заняты ручками: ягоды подождут.
@@ -117,8 +114,9 @@ function buildingActions(actions: Action[]): void {
     const { container } = box;
     actions.push({ label: `Обыскать: ${container.name.toLowerCase()}`, distance: box.distance - 0.3, run: () => search(container) });
   }
-  const bed = daylight.night > 0.3 ? nearestBed() : null;
-  if (bed) actions.push({ label: 'Поспать до утра', distance: bed.distance, run: sleep });
+  const bed = canSleep() ? nearestBed() : null;
+  if (bed) actions.push({ label: sleepLabel(), distance: bed.distance - 0.4, run: () => sleepInBed(bed.bed) });
+  else if (canUseBag()) actions.push({ label: `${sleepLabel()} в спальнике`, distance: 2.2, run: sleepInBag });
 }
 
 /** Ручная тачка: взять, поставить, сложить в неё брёвна из рук. */

@@ -93,6 +93,14 @@ const build: Record<ModelId, (b: ModelBuilder) => void> = {
       b.ball(0.016, [0.33 + i * 0.012, 0.11, z + 0.01 - i * 0.012], 0xdf5548);
     }
   },
+  cartridges(b) {
+    for (let i = 0; i < 5; i++) {
+      const x = -0.2 + i * 0.1;
+      const z = i % 2 ? 0.07 : -0.05;
+      b.cylinder(0.043, 0.24, [x, 0.17, z], 0xd9574a, undefined, 24).cylinder(0.047, 0.08, [x, 0.04, z], 0xe9bd5b, undefined, 24);
+      b.cylinder(0.03, 0.02, [x, 0.295, z], 0xf3e4c8, undefined, 18);
+    }
+  },
   stick(b) {
     for (let i = 0; i < 6; i++) {
       b.cylinder(

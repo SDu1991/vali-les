@@ -2,9 +2,9 @@
 
 export type SupplyId =
   | 'berries' | 'mushrooms' | 'toadstool' | 'rawMeat' | 'friedMeat' | 'burntMeat' | 'bread' | 'stew'
-  | 'bandage' | 'medkit' | 'coal' | 'matches' | 'stick';
+  | 'bandage' | 'medkit' | 'coal' | 'matches' | 'stick' | 'cartridges';
 
-export type VitalId = 'health' | 'food' | 'water' | 'stamina' | 'warmth';
+export type VitalId = 'health' | 'food' | 'water' | 'stamina' | 'warmth' | 'sleep';
 
 export interface Supply {
   id: SupplyId;
@@ -73,6 +73,10 @@ export const SUPPLIES: Supply[] = [
     id: 'matches', name: 'Спички', price: 6, pack: 5,
     description: 'Одна спичка и три ветки, и у тебя костёр в любом месте.',
   },
+  {
+    id: 'cartridges', name: 'Патроны', price: 24, pack: 8,
+    description: 'Для охотничьего ружья. Иногда попадаются в охотничьих засидках.',
+  },
   { id: 'stick', name: 'Сухие ветки', description: 'Валяются по всему лесу. Идут в костёр.' },
 ];
 
@@ -81,6 +85,11 @@ export const supply = (id: SupplyId): Supply => SUPPLIES.find((s) => s.id === id
 /** За сколько секунд показатель падает со 100 до 0, если просто гулять. */
 export const HUNGER_SECONDS = 1500;
 export const THIRST_SECONDS = 1050;
+/** Сутки длятся 660 с, поэтому к первой ночи лесоруб уже зевает. */
+export const SLEEP_SECONDS = 880;
+
+/** Сон: с какой бодрости можно лечь днём, когда глаза закрываются сами и сколько сил возвращает ночь. */
+export const SLEEP = { tired: 60, drowsy: 25, bed: 100, bag: 75, nap: 55 };
 
 /** Трата сил: бег и пила в секунду, топор за удар. Отдых возвращает силы. */
 export const STAMINA = { sprint: 7, chop: 2.4, saw: 1.6, jump: 4, rest: 13 };

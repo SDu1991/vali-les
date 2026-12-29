@@ -7,6 +7,8 @@ import { artifactModel } from './artifactModels.ts';
 import { ANIMAL_MODELS, posedAnimal } from './animalModels.ts';
 import { ModelBuilder, transform } from './ModelBuilder.ts';
 import { glossyMaterial, softLook, solidMaterial } from './materials.ts';
+import { clothesModels } from './clothesModels.ts';
+import { makeRifle } from './rifleModel.ts';
 import { supplyModel } from './supplyModels.ts';
 import { makeAxe, makeSaw } from './toolModels.ts';
 import { CART_WHEEL, WHEEL_POSITIONS, makeCartBody, makeCartWheel, makeQuadBody, makeTrailer, makeWheel } from './vehicleModels.ts';
@@ -128,14 +130,13 @@ export function renderThumbnails(): Record<string, string> {
 
   for (const { id } of ARTIFACTS) shoot(id, mesh(artifactModel(id)), [0.75, 0.45, 0]);
 
-  const coat = new ModelBuilder()
-    .box([0.95, 1.25, 0.5], [0, 0, 0], 0xc79a6c)
-    .box([0.42, 1, 0.4], [-0.66, 0.08, 0], 0xc79a6c, [0, 0, -0.32])
-    .box([0.42, 1, 0.4], [0.66, 0.08, 0], 0xc79a6c, [0, 0, 0.32])
-    .box([0.2, 1.27, 0.54], [0, 0, 0.01], 0xfaf1df)
-    .box([1.02, 0.2, 0.58], [0, -0.6, 0], 0xfaf1df)
-    .add(new THREE.TorusGeometry(0.3, 0.13, 14, 32), transform(0, 0.64, 0, Math.PI / 2), 0xfaf1df);
-  shoot('coat', mesh(coat.build()), [0.12, 0.45, 0]);
+  for (const { id, geometry } of clothesModels()) shoot(id, mesh(geometry), [0.12, 0.45, 0]);
+  shoot('rifle', new THREE.Mesh(makeRifle(), glossyMaterial), [0.15, 1.25, 0]);
+  const bag = new ModelBuilder()
+    .cylinder(0.3, 1.1, [0, 0, 0], 0x6f93b5, [0, 0, Math.PI / 2], 40)
+    .cylinder(0.2, 1.12, [0, 0, 0], 0xf0c98a, [0, 0, Math.PI / 2], 40);
+  for (const x of [-0.3, 0.3]) bag.cylinder(0.32, 0.08, [x, 0, 0], 0x7a5a44, [0, 0, Math.PI / 2], 40);
+  shoot('sleepingBag', mesh(bag.build()), [0.3, 0.6, 0]);
 
   const flask = new ModelBuilder()
     .ball(0.6, [0, 0, 0], 0x8aa98a, [1, 1.1, 0.42])

@@ -1,4 +1,6 @@
 import { Quaternion, Vector3 } from 'three';
+import { clothes, type ClothesId } from '../../data/clothes.ts';
+import { RIFLE } from '../../data/rifle.ts';
 import { FINDS } from '../../data/finds.ts';
 import { BAGS, GEAR, VEHICLES, WHEELBARROW_CAPACITY, type Gear, type GearId } from '../../data/gear.ts';
 import { SP, SPECIES } from '../../data/species.ts';
@@ -134,7 +136,8 @@ function createOrder(save: SaveData): Order {
 export type ShopItem =
   | { kind: 'axe' | 'saw' | 'bag'; level: number }
   | { kind: 'gear'; id: GearId }
-  | { kind: 'supply'; id: SupplyId };
+  | { kind: 'supply'; id: SupplyId }
+  | { kind: 'clothes'; id: ClothesId };
 
 export const findGear = (id: GearId): Gear => [...GEAR, ...VEHICLES].find((g) => g.id === id)!;
 
@@ -145,6 +148,7 @@ export function itemPrice(item: ShopItem): number {
     case 'bag': return BAGS[item.level]!.price;
     case 'gear': return findGear(item.id).price;
     case 'supply': return supply(item.id).price!;
+    case 'clothes': return clothes(item.id).price!;
   }
 }
 
@@ -161,6 +165,10 @@ export function buy(item: ShopItem): boolean {
     return true; // Инструмент в руках не изменился.
   }
   switch (item.kind) {
+    case 'clothes':
+      save.clothes[item.id] = true;
+      save.worn[clothes(item.id).slot] = item.id;
+      break;
     case 'axe':
       save.axe = item.level;
       save.sharpness = 100;
@@ -177,6 +185,12 @@ export function buy(item: ShopItem): boolean {
       break;
     case 'gear':
       save.gear[item.id] = true;
+      if (item.id === 'rifle') {
+        save.tool = 'rifle';
+        save.chambers = RIFLE.barrels;
+        save.supplies.cartridges = (save.supplies.cartridges ?? 0) + 6;
+        showToast('Ружьё твоё! Прицел: правая кнопка, R: перезарядить, Q: сменить', 'good');
+      }
       if (item.id === 'canister') save.canisterFull = true;
       if (item.id === 'wheelbarrow') {
         parkCart(CART_SPOT.x, CART_SPOT.z, CART_SPOT.yaw);

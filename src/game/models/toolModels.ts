@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { ClothesId } from '../../data/clothes.ts';
 import { SAWS } from '../../data/tools.ts';
 import { smoothstep } from '../core/math.ts';
 import { ModelBuilder, smoothShape, transform } from './ModelBuilder.ts';
@@ -88,13 +89,33 @@ export function makeSaw(level: number): { body: THREE.BufferGeometry; chain: THR
 
 /** Длины плеча и предплечья и расстояние от рукояти до запястья, м. */
 export const ARM = { upper: 0.4, fore: 0.38, wrist: 0.062 };
-const SKIN = 0xf8cba6;
+export const SKIN = 0xf8cba6;
 
-/** Рукав клетчатой рубашки вдоль оси y: от 0 до length. */
-function sleeve(builder: ModelBuilder, length: number, from: number, to: number, folds: number): void {
-  const base = new THREE.Color(0xee8878);
-  const stripe = new THREE.Color(0xc9655f);
-  const thread = new THREE.Color(0xffd9bd);
+/** Как выглядит рукав: клетчатая рубашка или то, что надето поверх. */
+export interface SleeveLook {
+  base: number;
+  second: number;
+  thread: number;
+  cuff: number;
+  pattern: 'plaid' | 'plain' | 'spots';
+  /** Толщина рукава. */
+  bulk: number;
+}
+
+const SHIRT: SleeveLook = { base: 0xee8878, second: 0xc9655f, thread: 0xffd9bd, cuff: 0xd9766d, pattern: 'plaid', bulk: 1 };
+const SLEEVES: Partial<Record<ClothesId, SleeveLook>> = {
+  coat: { base: 0xc79a6c, second: 0xb0835a, thread: 0xd9b48a, cuff: 0xfaf1df, pattern: 'plain', bulk: 1.2 },
+  leather: { base: 0x7c5a45, second: 0x5f4334, thread: 0x9a745c, cuff: 0x5a4035, pattern: 'plain', bulk: 1.08 },
+  camo: { base: 0x8ea56c, second: 0x5f7a4a, thread: 0xb9ab7a, cuff: 0x5f7a4a, pattern: 'spots', bulk: 1.08 },
+  leshy: { base: 0x5f7a4a, second: 0x86a45a, thread: 0x4a5a3a, cuff: 0x7a9a55, pattern: 'spots', bulk: 1.18 },
+};
+export const sleeveLook = (body: ClothesId | undefined): SleeveLook => (body && SLEEVES[body]) || SHIRT;
+
+/** Рукав вдоль оси y: от 0 до length. */
+function sleeve(builder: ModelBuilder, look: SleeveLook, length: number, from: number, to: number, folds: number): void {
+  const base = new THREE.Color(look.base);
+  const second = new THREE.Color(look.second);
+  const thread = new THREE.Color(look.thread);
   /** Плавная полоса клетки: 1 в середине, 0 по краям. */
   const band = (value: number, sharpness = 1): number =>
     smoothstep(0.5 - 0.18 * sharpness, 0.5 + 0.18 * sharpness, 0.5 + 0.5 * Math.sin(value));
@@ -102,51 +123,57 @@ function sleeve(builder: ModelBuilder, length: number, from: number, to: number,
     const t = i / 33;
     // Складки гуще у локтя.
     const crease = Math.sin(t * folds) * 0.0026 + Math.sin(t * folds * 0.41 + 1) * 0.0024;
-    return new THREE.Vector2(from + (to - from) * t + crease, t * length);
+    return new THREE.Vector2((from + (to - from) * t + crease) * look.bulk, t * length);
   });
   builder.add(new THREE.LatheGeometry(profile, 28), null, (x, y, z) => {
-    const around = band(Math.atan2(z, x) * 5);
+    const angle = Math.atan2(z, x);
+    if (look.pattern === 'plain') return base.clone().lerp(second, 0.5 + 0.5 * Math.sin(y * 60 + Math.sin(angle * 3) * 2));
+    if (look.pattern === 'spots') {
+      const n = Math.sin(angle * 2 + y * 17) + Math.sin(y * 29 - angle * 3);
+      return base.clone().lerp(n > 0 ? second : thread, smoothstep(0.35, 0.6, Math.abs(n)));
+    }
+    const around = band(angle * 5);
     const along = band(y * 46);
-    const color = base.clone().lerp(stripe, (around + along) * 0.42);
+    const color = base.clone().lerp(second, (around + along) * 0.42);
     const line = band(y * 46 + Math.PI, 0.3) * (1 - around);
     return color.lerp(thread, line * 0.22);
   }, 0);
 }
 
 /** Плечо: от сустава до локтя. */
-export function makeUpperArm(): THREE.BufferGeometry {
+export function makeUpperArm(look: SleeveLook = SHIRT): THREE.BufferGeometry {
   const builder = new ModelBuilder();
-  sleeve(builder, ARM.upper, 0.088, 0.07, 26);
-  builder.ball(0.071, [0, ARM.upper, 0], 0xdc786d);
+  sleeve(builder, look, ARM.upper, 0.088, 0.07, 26);
+  builder.ball(0.071 * look.bulk, [0, ARM.upper, 0], new THREE.Color(look.base).lerp(new THREE.Color(look.second), 0.4));
   return builder.build();
 }
 
 /** Предплечье: от локтя до запястья, на конце манжета. */
-export function makeForearm(): THREE.BufferGeometry {
+export function makeForearm(look: SleeveLook = SHIRT, skin = SKIN): THREE.BufferGeometry {
   const builder = new ModelBuilder();
   const cuff = ARM.fore - 0.045;
-  sleeve(builder, cuff, 0.069, 0.047, 34);
-  builder.add(new THREE.TorusGeometry(0.045, 0.012, 12, 30), transform(0, cuff, 0, HALF_PI), 0xd9766d, 0);
-  builder.cylinder([0.029, 0.036], 0.085, [0, ARM.fore - 0.015, 0], SKIN, undefined, 22);
+  sleeve(builder, look, cuff, 0.069, 0.047, 34);
+  builder.add(new THREE.TorusGeometry(0.045 * look.bulk, 0.012 * look.bulk ** 2, 12, 30), transform(0, cuff, 0, HALF_PI), look.cuff, 0);
+  builder.cylinder([0.029, 0.036], 0.085, [0, ARM.fore - 0.015, 0], skin, undefined, 22);
   return builder.build();
 }
 
 /** Кулак, сжавший рукоять. Рукоять идёт вдоль y, запястье со стороны +z. side: 1 правая, −1 левая. */
-export function makeFist(side: 1 | -1): THREE.BufferGeometry {
+export function makeFist(side: 1 | -1, skin = SKIN): THREE.BufferGeometry {
   const builder = new ModelBuilder();
-  builder.ball(0.047, [0, 0, 0.034], SKIN, [0.92, 1.1, 0.72]);
+  builder.ball(0.047, [0, 0, 0.034], skin, [0.92, 1.1, 0.72]);
   // Большой бугор у основания большого пальца.
-  builder.ball(0.026, [-side * 0.028, 0.022, 0.03], SKIN, [1, 1.2, 1]);
+  builder.ball(0.026, [-side * 0.028, 0.022, 0.03], skin, [1, 1.2, 1]);
   const finger = (y: number, radius: number, thickness: number, arc: number, start: number, direction: number, lift = 0): void => {
     const points = Array.from({ length: 9 }, (_, i) => {
       const a = start + direction * arc * (i / 8);
       return new THREE.Vector3(Math.sin(a) * radius, y + lift * (i / 8), Math.cos(a) * radius);
     });
     const shape = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 14, thickness, 10, false);
-    builder.add(shape, null, SKIN, 0.015);
+    builder.add(shape, null, skin, 0.015);
     const tip = points.at(-1)!;
-    builder.ball(thickness * 1.02, [tip.x, tip.y, tip.z], SKIN);
-    builder.ball(thickness * 1.1, [points[0]!.x, points[0]!.y, points[0]!.z], SKIN);
+    builder.ball(thickness * 1.02, [tip.x, tip.y, tip.z], skin);
+    builder.ball(thickness * 1.1, [points[0]!.x, points[0]!.y, points[0]!.z], skin);
   };
   // Четыре пальца обходят рукоять с внешней стороны, большой навстречу им.
   for (let i = 0; i < 4; i++) finger(0.03 - i * 0.0215, 0.037, 0.0125 - (i === 3 ? 0.0018 : 0), 3.6 - i * 0.08, side * 0.75, side);
@@ -155,14 +182,14 @@ export function makeFist(side: 1 | -1): THREE.BufferGeometry {
 }
 
 /** Раскрытая ладонь: тянется за ягодой. Пальцы смотрят вдоль y, запястье со стороны +z. */
-export function makePalm(): THREE.BufferGeometry {
+export function makePalm(skin = SKIN): THREE.BufferGeometry {
   const builder = new ModelBuilder();
-  builder.ball(0.047, [0, 0.01, 0.025], SKIN, [0.95, 1.15, 0.55]);
+  builder.ball(0.047, [0, 0.01, 0.025], skin, [0.95, 1.15, 0.55]);
   for (let i = 0; i < 4; i++) {
     const x = (i - 1.5) * 0.021;
     const length = 0.05 - Math.abs(i - 1.3) * 0.007;
-    builder.add(new THREE.CapsuleGeometry(0.0115, length, 6, 12), transform(x, 0.055 + length / 2, 0.012, -0.32, 0, -x * 3), SKIN, 0.015);
+    builder.add(new THREE.CapsuleGeometry(0.0115, length, 6, 12), transform(x, 0.055 + length / 2, 0.012, -0.32, 0, -x * 3), skin, 0.015);
   }
-  builder.add(new THREE.CapsuleGeometry(0.0135, 0.04, 6, 12), transform(0.05, 0.022, 0.008, -0.3, 0, -0.85), SKIN, 0.015);
+  builder.add(new THREE.CapsuleGeometry(0.0135, 0.04, 6, 12), transform(0.05, 0.022, 0.008, -0.3, 0, -0.85), skin, 0.015);
   return builder.build();
 }

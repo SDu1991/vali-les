@@ -18,7 +18,7 @@ import { Crosshair } from './Crosshair.tsx';
 import { GoalMarker } from './GoalMarker.tsx';
 import { Minimap } from './Minimap.tsx';
 import { TouchControls } from './TouchControls.tsx';
-import { Blackout, VitalAlerts, Vitals, WeakVignette } from './Vitals.tsx';
+import { Blackout, DrowsyVignette, VitalAlerts, Vitals, WeakVignette } from './Vitals.tsx';
 import { useAnimatedNumber } from './useAnimatedNumber.ts';
 
 /** Телефон, повёрнутый набок: места по высоте мало. */
@@ -78,6 +78,7 @@ export function Hud() {
       <Banner />
       <Hurt />
       <WeakVignette />
+      <DrowsyVignette />
       <Blackout />
     </>
   );
@@ -126,7 +127,7 @@ function Bars({ vertical = false }: { vertical?: boolean }) {
     >
       {hud.cartWeight === null ? (
         <Bar
-          name={hud.isSaw ? 'Бензин' : 'Острота'} value={hud.toolLabel} level={hud.toolLevel}
+          name={hud.toolName} value={hud.toolLabel} level={hud.toolLevel}
           color="primary" alarm={hud.toolLevel < 0.12}
         />
       ) : (

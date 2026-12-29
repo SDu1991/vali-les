@@ -1,25 +1,30 @@
 import { createPortal, useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import {
-  DirectionalLight, Group, HemisphereLight, Matrix4, Mesh, Object3D, PerspectiveCamera, Quaternion, Scene, Vector3,
+  AdditiveBlending, DirectionalLight, Group, HemisphereLight, Matrix4, Mesh, Object3D, PerspectiveCamera, Quaternion, Scene, Vector3,
 } from 'three';
 import { clock } from '../game/core/clock.ts';
 import { approach, clamp, randomRange } from '../game/core/math.ts';
 import { glossyMaterial, solidMaterial } from '../game/models/materials.ts';
 import { supplyModel } from '../game/models/supplyModels.ts';
-import { ARM, makeAxe, makeFist, makeForearm, makePalm, makeSaw, makeUpperArm } from '../game/models/toolModels.ts';
+import { makeFlash, makeRifle } from '../game/models/rifleModel.ts';
+import { ARM, SKIN, makeAxe, makeFist, makeForearm, makePalm, makeSaw, makeUpperArm, sleeveLook } from '../game/models/toolModels.ts';
 import { CART_HANDLE, HANDLEBAR } from '../game/models/vehicleModels.ts';
 import { daylight } from '../game/systems/daylight.ts';
 import { gesture, gestureProgress } from '../game/systems/gestures.ts';
 import { player } from '../game/systems/player.ts';
 import { quad } from '../game/systems/quad.ts';
-import { session } from '../game/systems/session.ts';
+import { rifle } from '../game/systems/rifle.ts';
+import { isRifleInHands, session } from '../game/systems/session.ts';
+import { rest } from '../game/systems/sleep.ts';
 import { hands } from '../game/systems/toolUse.ts';
 import { cart, cartMatrix } from '../game/systems/wheelbarrow.ts';
+import { clothes } from '../data/clothes.ts';
 import { useGameStore } from '../store/gameStore.ts';
+import type { Tool } from '../store/save.ts';
 import { FRAME_ORDER } from './frameOrder.ts';
 import {
-  AXE_IDLE, AXE_RUN, AXE_SHARPEN, SAW_CUT, SAW_IDLE, SAW_POUR, SAW_RUN, Spring, bendArm, mix, newPose, swingPose,
+  AXE_IDLE, AXE_RUN, AXE_SHARPEN, RIFLE_AIM, RIFLE_IDLE, RIFLE_RELOAD, RIFLE_RUN, SAW_CUT, SAW_IDLE, SAW_POUR, SAW_RUN, Spring, bendArm, mix, newPose, swingPose,
 } from './handPoses.ts';
 
 /**
@@ -52,22 +57,26 @@ export function HandsLayer() {
 
 /** Что сейчас в руках. Отстаёт от сохранения: старый инструмент сначала опускаем. */
 interface Held {
-  isSaw: boolean;
+  tool: Tool;
   level: number;
 }
 
 const readHeld = (): Held => {
   const { tool, saw, axe } = session.save;
+  if (tool === 'rifle' && isRifleInHands()) return { tool, level: 0 };
   const isSaw = tool === 'saw' && saw > 0;
-  return { isSaw, level: isSaw ? saw : axe };
+  return { tool: isSaw ? 'saw' : 'axe', level: isSaw ? saw : axe };
 };
 
 /** Плечи: чуть ниже и позади камеры. Индекс 0 правая рука, 1 левая. */
 const SHOULDERS = [new Vector3(0.25, -0.46, 0.02), new Vector3(-0.25, -0.46, 0.02)];
 const ELBOW_SIDES = [new Vector3(0.75, -1, 0.25), new Vector3(-0.75, -1, 0.25)];
 /** Куда смотрит рукоять под каждой рукой у пилы: задняя ручка стоит, верхняя лежит. */
+/** Правая ладонь на шейке приклада, левая под цевьём. */
+const RIFLE_GRIPS = [new Vector3(0, -0.012, 0.075), new Vector3(0, -0.006, -0.29)];
 const SAW_GRIPS = [new Vector3(0, -0.03, 0.32), new Vector3(0, 0.24, -0.03)];
 const UP = new Vector3(0, 1, 0);
+const ON_STOCK = new Quaternion().setFromUnitVectors(UP, new Vector3(0, 0.5, -1).normalize());
 const LYING = new Quaternion().setFromUnitVectors(UP, new Vector3(0, 0, -1));
 
 interface ArmParts {
@@ -86,11 +95,18 @@ function Hands({ portrait, lens }: { portrait: boolean; lens: PerspectiveCamera 
   const sun = useRef<DirectionalLight>(null!);
   const arms = [useArm(), useArm()];
 
-  const shapes = useMemo(
-    () => ({ upper: makeUpperArm(), fore: makeForearm(), fists: [makeFist(1), makeFist(-1)], palm: makePalm() }), [],
-  );
-  const axeModel = useMemo(() => (held.isSaw ? null : makeAxe(held.level)), [held]);
-  const sawModel = useMemo(() => (held.isSaw ? makeSaw(held.level) : null), [held]);
+  const sleeves = useGameStore((s) => s.save.worn.body);
+  const gloves = useGameStore((s) => s.save.worn.hands);
+  const shapes = useMemo(() => {
+    const look = sleeveLook(sleeves);
+    const skin = gloves ? clothes(gloves).color : SKIN;
+    return { upper: makeUpperArm(look), fore: makeForearm(look, skin), fists: [makeFist(1, skin), makeFist(-1, skin)], palm: makePalm(skin) };
+  }, [sleeves, gloves]);
+  useEffect(() => () => [shapes.upper, shapes.fore, shapes.palm, ...shapes.fists].forEach((shape) => shape.dispose()), [shapes]);
+  const axeModel = useMemo(() => (held.tool === 'axe' ? makeAxe(held.level) : null), [held]);
+  const sawModel = useMemo(() => (held.tool === 'saw' ? makeSaw(held.level) : null), [held]);
+  const rifleModel = useMemo(() => (held.tool === 'rifle' ? { body: makeRifle(), flash: makeFlash() } : null), [held]);
+  const flash = useRef<Mesh>(null);
   const motion = useMemo(createMotion, []);
 
   useFrame(({ camera }, delta) => {
@@ -101,11 +117,11 @@ function Hands({ portrait, lens }: { portrait: boolean; lens: PerspectiveCamera 
 
     // Смена инструмента: опускаем старый, под экраном меняем, поднимаем новый.
     const wanted = readHeld();
-    const same = wanted.isSaw === held.isSaw && wanted.level === held.level;
-    motion.lowered = clamp(motion.lowered + (same ? -dt * 4 : dt * 7), 0, 1);
+    const same = wanted.tool === held.tool && wanted.level === held.level;
+    motion.lowered = clamp(motion.lowered + (same && !rest.kind ? -dt * 4 : dt * 7), 0, 1);
     if (!same && motion.lowered >= 1) setHeld(wanted);
 
-    motion.update(dt, held.isSaw);
+    motion.update(dt, held.tool);
     const { pose, targets, turns } = motion;
     // На узком экране инструмент ближе к середине. Руль и тачка стоят в мире, их не сдвигаем.
     const squeeze = portrait && !quad.riding && !cart.held;
@@ -115,17 +131,24 @@ function Hands({ portrait, lens }: { portrait: boolean; lens: PerspectiveCamera 
     tool.current.visible = !quad.riding && !cart.held;
     tool.current.position.copy(pose.position);
     tool.current.quaternion.copy(pose.turn);
-    const size = held.isSaw ? 0.74 : 1;
+    const size = held.tool === 'saw' ? 0.74 : 1;
 
     // Где на инструменте лежат ладони.
     for (let i = 0; i < 2; i++) {
-      if (held.isSaw) targets[i]!.copy(SAW_GRIPS[i]!).multiplyScalar(size);
+      if (held.tool === 'saw') targets[i]!.copy(SAW_GRIPS[i]!).multiplyScalar(size);
+      else if (held.tool === 'rifle') targets[i]!.copy(RIFLE_GRIPS[i]!);
       else targets[i]!.set(0, i === 0 ? pose.slide : 0.05, 0);
       targets[i]!.applyQuaternion(pose.turn).add(pose.position);
       turns[i]!.copy(pose.turn);
     }
     // Верхняя ручка пилы лежит вдоль неё.
-    if (held.isSaw) turns[1]!.multiply(LYING);
+    if (held.tool !== 'axe') turns[1]!.multiply(LYING);
+    if (held.tool === 'rifle') turns[0]!.multiply(ON_STOCK);
+    if (flash.current) {
+      const age = clock.time - rifle.firedAt;
+      flash.current.visible = age < 0.055;
+      flash.current.rotation.z = rifle.firedAt * 7;
+    }
     if (quad.riding) holdHandlebar(camera, lens, motion);
     else if (cart.held) holdCart(camera, lens, motion);
     const free = !quad.riding && moveFreeHand(motion, item.current);
@@ -147,6 +170,14 @@ function Hands({ portrait, lens }: { portrait: boolean; lens: PerspectiveCamera 
               <mesh geometry={sawModel.body} material={glossyMaterial} dispose={null} />
               <mesh ref={chain} geometry={sawModel.chain} material={solidMaterial} dispose={null} />
             </group>
+          )}
+          {rifleModel && (
+            <>
+              <mesh geometry={rifleModel.body} material={glossyMaterial} dispose={null} />
+              <mesh ref={flash} geometry={rifleModel.flash} position={[0, 0.034, -0.86]} visible={false}>
+                <meshBasicMaterial vertexColors transparent opacity={0.92} blending={AdditiveBlending} depthWrite={false} />
+              </mesh>
+            </>
           )}
           {axeModel && <mesh geometry={axeModel} material={glossyMaterial} dispose={null} />}
         </group>
@@ -191,7 +222,8 @@ function createMotion() {
     targets: [new Vector3(), new Vector3()],
     turns: [new Quaternion(), new Quaternion()],
 
-    update(dt: number, isSaw: boolean): void {
+    update(dt: number, tool: Tool): void {
+      const isSaw = tool === 'saw';
       const playing = useGameStore.getState().screen === 'play';
       const onFoot = !quad.riding;
       const sprint = player.sprinting && player.speed > 6 && hands.swing < 0 && hands.saw === 'idle' && gestureProgress() < 0;
@@ -202,12 +234,21 @@ function createMotion() {
       if (isSaw) {
         mix(rest, SAW_IDLE, SAW_RUN, run);
         mix(pose, rest, SAW_CUT, cutting);
+      } else if (tool === 'rifle') {
+        mix(rest, RIFLE_IDLE, RIFLE_RUN, run);
+        mix(pose, rest, RIFLE_AIM, smooth(rifle.aim));
+        // Отдача: ружьё бьёт в плечо и подбрасывает стволы.
+        const age = clock.time - rifle.firedAt;
+        const recoil = Math.exp(-age * 8) * Math.min(1, age * 60);
+        pose.position.z += recoil * 0.1;
+        pose.position.y += recoil * 0.018;
+        pose.turn.multiply(tilt.setFromAxisAngle(RIGHT, recoil * 0.2));
       } else {
         mix(rest, AXE_IDLE, AXE_RUN, run);
         if (hands.swing >= 0) swingPose(pose, rest, hands.variant, hands.swing, hands.landed);
         else mix(pose, rest, rest, 0);
       }
-      workOnTool(pose, isSaw);
+      workOnTool(pose, tool);
 
       // Поворот взгляда.
       const turnX = wrapAngle(player.yaw - last.yaw) / Math.max(dt, 0.004);
@@ -236,7 +277,8 @@ function createMotion() {
 
       // Шаг: руки описывают восьмёрку, на бегу шире.
       const step = player.walked * (sprint ? 1.12 : 1.42);
-      const stride = walk * (0.6 + run * 1.5) * (hands.swing < 0 ? 1 : 0.35);
+      const steady = tool === 'rifle' ? 1 - rifle.aim * 0.86 : 1;
+      const stride = steady * walk * (0.6 + run * 1.5) * (hands.swing < 0 ? 1 : 0.35);
       const stepX = Math.sin(step) * 0.016 * stride;
       const stepY = -Math.abs(Math.cos(step)) * 0.019 * stride;
 
@@ -248,21 +290,21 @@ function createMotion() {
 
       const buzz = !isSaw || !playing || quad.riding ? 0 : hands.saw === 'idle' ? 0.0016 : hands.saw === 'cutting' ? 0.005 : 0.0035;
       const low = motion.lowered ** 2;
-      pose.position.x += lagX + stepX + drift + randomRange(-buzz, buzz);
-      pose.position.y += lagY + stepY + breath + drop - low * 0.75 - pain * 0.12 + randomRange(-buzz, buzz);
+      pose.position.x += lagX * steady + stepX + drift * steady + randomRange(-buzz, buzz);
+      pose.position.y += lagY * steady + stepY + breath * steady + drop - low * 0.75 - pain * 0.12 + randomRange(-buzz, buzz);
       pose.position.z += pain * 0.1 + (player.speed > 1 ? walk * 0.012 : 0);
       const lean = roll.update(clamp(turnX * 0.035, -0.22, 0.22) + Math.sin(step) * 0.035 * stride, dt);
-      pose.turn.premultiply(tilt.setFromAxisAngle(FORWARD, lean + pain * 0.4));
-      pose.turn.premultiply(tilt.setFromAxisAngle(RIGHT, lagY * 1.5 + drop * 0.8 - low * 0.8));
+      pose.turn.premultiply(tilt.setFromAxisAngle(FORWARD, lean * steady + pain * 0.4));
+      pose.turn.premultiply(tilt.setFromAxisAngle(RIGHT, lagY * 1.5 * steady + drop * 0.8 - low * 0.8));
     },
   };
 
   /** Заточка и заправка: инструмент подносим к себе. */
-  function workOnTool(target: typeof pose, isSaw: boolean): void {
+  function workOnTool(target: typeof pose, tool: Tool): void {
     const t = gestureProgress();
-    if (t < 0 || (gesture.kind !== 'sharpen' && gesture.kind !== 'pour')) return;
+    if (t < 0 || (gesture.kind !== 'sharpen' && gesture.kind !== 'pour' && gesture.kind !== 'reload')) return;
     const near = Math.sin(clamp(Math.min(t, 1 - t) * 5, 0, 1) * Math.PI * 0.5);
-    mix(work, target, isSaw ? SAW_POUR : AXE_SHARPEN, near);
+    mix(work, target, tool === 'rifle' ? RIFLE_RELOAD : tool === 'saw' ? SAW_POUR : AXE_SHARPEN, near);
     mix(target, work, work, 0);
   }
   return motion;
@@ -270,6 +312,7 @@ function createMotion() {
 
 const FORWARD = new Vector3(0, 0, 1);
 const RIGHT = new Vector3(1, 0, 0);
+const smooth = (t: number): number => t * t * (3 - 2 * t);
 const wrapAngle = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 
 const goal = new Vector3();
@@ -310,6 +353,18 @@ function moveFreeHand({ targets, turns, pose }: Motion, item: Mesh): boolean {
       const stroke = Math.sin(t * Math.PI * 9) * 0.075;
       goal.set(-0.12, 0.66, 0.03).add(hold.set(0, stroke, 0)).applyQuaternion(pose.turn).add(pose.position);
       goalTurn.copy(pose.turn);
+      break;
+    }
+    case 'reload': {
+      // Достаём патроны снизу и вкладываем в колодку, дважды.
+      const trip = Math.abs(Math.sin(t * Math.PI * 2));
+      goal.set(-0.02, 0.09, -0.06).applyQuaternion(pose.turn).add(pose.position).lerp(hold.set(-0.2, -0.55, -0.35), 1 - trip);
+      goalTurn.setFromAxisAngle(RIGHT, -0.9);
+      item.visible = t < 0.85;
+      item.geometry = supplyModel('cartridges');
+      item.scale.setScalar(0.14);
+      item.position.copy(goal).add(hold.set(0.01, 0.045, -0.02));
+      item.quaternion.copy(goalTurn);
       break;
     }
     case 'pour':

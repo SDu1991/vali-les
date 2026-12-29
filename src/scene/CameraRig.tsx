@@ -5,6 +5,8 @@ import { clock } from '../game/core/clock.ts';
 import { approach, randomRange } from '../game/core/math.ts';
 import { groundHeight } from '../game/world/terrain.ts';
 import { eyePosition, player } from '../game/systems/player.ts';
+import { rest } from '../game/systems/sleep.ts';
+import { rifle } from '../game/systems/rifle.ts';
 import { quad } from '../game/systems/quad.ts';
 import { guide } from '../game/systems/hud.ts';
 import { useFrameStore, useGameStore } from '../store/gameStore.ts';
@@ -26,7 +28,8 @@ export function CameraRig() {
     } else {
       placePlayerCamera(camera, screen === 'play');
       const boost = quad.riding ? Math.abs(quad.speed) * 0.5 : player.sprinting && player.speed > 5.5 ? 4 : 0;
-      fov = approach(camera.fov, (portrait ? 80 : 70) + boost, 7, delta);
+      const zoom = 1 - rifle.aim * 0.42;
+      fov = approach(camera.fov, ((portrait ? 80 : 70) + boost) * zoom, rifle.aim > 0.02 ? 14 : 7, delta);
     }
     if (Math.abs(camera.fov - fov) > 0.01) {
       camera.fov = fov;
@@ -67,6 +70,12 @@ function placePlayerCamera(camera: PerspectiveCamera, moving: boolean): void {
     player.pitch + jitter() * 0.25 - player.kick * 0.014, player.yaw + player.kick * 0.006,
     player.roll + player.lean + jitter() * 0.2, 'YXZ',
   );
+  if (rest.lying > 0.001) {
+    // Лежим на спине: голова на подушке, взгляд в потолок.
+    camera.position.lerp(rest.head, rest.lying);
+    camera.rotation.x += (1.05 - player.pitch) * rest.lying;
+    camera.rotation.z += 0.12 * rest.lying;
+  }
 }
 
 const point = new Vector3();

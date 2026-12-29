@@ -110,7 +110,9 @@ export class ModelBuilder {
     scale: [number, number, number] = [1, 1, 1], rotation: [number, number, number] = [0, 0, 0],
   ): this {
     const matrix = transform(...position, ...rotation, new THREE.Vector3(...scale));
-    return this.add(new THREE.SphereGeometry(radius, 22, 16), matrix, paint);
+    // Маленьким шарикам хватает меньше полигонов.
+    const detail = radius < 0.03 ? 8 : radius < 0.09 ? 13 : 22;
+    return this.add(new THREE.SphereGeometry(radius, detail, Math.round(detail * 0.7)), matrix, paint);
   }
 
   build(): THREE.BufferGeometry {

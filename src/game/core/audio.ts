@@ -191,6 +191,8 @@ export const sounds = {
   },
   frog: () => times(3, (i) =>
     tone({ from: 210, to: 160, duration: 0.09, volume: 0.09, type: 'sawtooth', delay: i * 0.12 })),
+  /** Голос испуганного зверя. Полная версия появится вместе со звуками леса. */
+  animal(_kind: string, _x: number, _y: number, _z: number) {},
   owl() {
     tone({ from: 420, to: 380, duration: 0.25, volume: 0.07 });
     tone({ from: 400, to: 330, duration: 0.5, volume: 0.07, delay: 0.4 });

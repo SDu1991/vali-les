@@ -15,6 +15,7 @@ import { trunkRadius, trunkTop } from '../models/treeModels.ts';
 import { slicePart, thinnestLevel } from '../models/trunkCut.ts';
 import { WATER_LEVEL, groundHeight } from '../world/terrain.ts';
 import { forEachTreeNear, syncTreeInstance, type Tree } from '../world/forest.ts';
+import { scareAnimals } from './animals.ts';
 import { dropAcorn, dropFind, dropLog } from './logs.ts';
 import { burst } from './particles.ts';
 import { addShake, player } from './player.ts';
@@ -72,6 +73,7 @@ export function fellTree(tree: Tree, dx: number, dz: number): void {
   cut.geometry.dispose();
 
   sounds.creak();
+  scareAnimals(tree.x, tree.z, 14 + tree.height);
   showBanner(tree.species === SP.grandpa ? 'ДЕД ПАДАЕТ!' : 'Берегись!');
   addShake(0.15);
 }

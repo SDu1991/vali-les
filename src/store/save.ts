@@ -41,6 +41,8 @@ export interface SaveData {
   /** Сколько деревьев каждой породы свалено. */
   felled: Record<number, number>;
   seenZones: Record<number, boolean>;
+  /** Каких зверей игрок уже встретил (номера в ANIMALS). */
+  seenAnimals: Record<number, boolean>;
   orders: Order[];
   stats: { trees: number; cuts: number; sold: number; earned: number; seconds: number };
   player: { x: number; z: number; yaw: number } | null;
@@ -69,6 +71,7 @@ export function createNewSave(): SaveData {
     finds: {},
     felled: {},
     seenZones: { 0: true },
+    seenAnimals: {},
     orders: [],
     stats: { trees: 0, cuts: 0, sold: 0, earned: 0, seconds: 0 },
     player: null,

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { BAGS } from '../../data/gear.ts';
 import { AXES, SAWS } from '../../data/tools.ts';
+import { ANIMAL_MODELS, posedAnimal } from './animalModels.ts';
 import { ModelBuilder, transform } from './ModelBuilder.ts';
 import { glossyMaterial, softLook, solidMaterial } from './materials.ts';
 import { makeAxe, makeSaw } from './toolModels.ts';
@@ -118,6 +119,10 @@ export function renderThumbnails(): Record<string, string> {
     .box([0.5, 0.1, 0.12], [0, 0.78, 0], 0xf08a7a)
     .cylinder([0.09, 0.12], 0.3, [0.36, 0.7, 0], 0x666a72, [0, 0, -0.5]);
   shoot('canister', mesh(canister.build()), [0.15, 0.6, 0]);
+
+  ANIMAL_MODELS.forEach((model, i) => {
+    shoot(`animal${i}`, posedAnimal(model, solidMaterial), [0.12, -0.75 + Math.PI, 0]);
+  });
 
   shoot('quad', quadModel(), [0.25, -0.9, 0]);
   shoot('bigTrailer', mesh(makeTrailer(true)), [0.3, -0.9, 0]);

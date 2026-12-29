@@ -130,7 +130,7 @@ export function updateWalking(dt: number): void {
   const joystickFull = Math.hypot(input.joystick.x, input.joystick.y) > 0.93;
   player.sprinting = input.keys.has('ShiftLeft') || input.keys.has('ShiftRight') || joystickFull;
   const speed =
-    (player.sprinting ? 7 : 4.7) *
+    (player.sprinting ? 9.4 : 6.3) *
     (gear.boots2 ? 1.3 : gear.boots1 ? 1.15 : 1) *
     (1 - load * 0.12) *
     (inWater && !gear.boots2 ? 0.6 : 1);

@@ -5,6 +5,7 @@ import { setEngine, setMuted, unlockAudio } from '../core/audio.ts';
 import { advanceClock, clearPending } from '../core/clock.ts';
 import { capturePointer, input, releasePointer, resetInput } from '../core/input.ts';
 import { grandpaTree, regrowForest } from '../world/forest.ts';
+import { returnAnimalsHome, updateAnimals } from './animals.ts';
 import { updateDaylight } from './daylight.ts';
 import { fillOrders } from './economy.ts';
 import { updateFalling, updateRegrowth } from './felling.ts';
@@ -56,6 +57,7 @@ export function updateGame(dt: number): void {
     settleCamera(dt);
     updateTool(dt);
     updateLoose(dt);
+    updateAnimals(dt);
     updateZone(dt);
     updateHud(dt);
     sinceRegrowth += dt;
@@ -130,6 +132,7 @@ export function restart(): void {
   clearWorld();
   regrowForest();
   resetPlayer();
+  returnAnimalsHome();
   quad.riding = false;
   currentZone.index = 0;
   hands.target = null;

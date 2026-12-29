@@ -1,8 +1,10 @@
 import Card from '@mui/material/Card';
 import CardContent from '@mui/material/CardContent';
+import CardMedia from '@mui/material/CardMedia';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { useState } from 'react';
+import { ANIMALS } from '../data/animals.ts';
 import { FINDS } from '../data/finds.ts';
 import { SP, SPECIES } from '../data/species.ts';
 import { ZONE, ZONES } from '../data/zones.ts';
@@ -13,7 +15,7 @@ import { CardGrid, Meters, WoodSwatch } from './CardGrid.tsx';
 import { GameDialog, Speech } from './GameDialog.tsx';
 import { StatGrid } from './StatGrid.tsx';
 
-const TABS = ['Породы', 'Находки', 'Успехи'];
+const TABS = ['Породы', 'Звери', 'Находки', 'Успехи'];
 
 export function JournalDialog() {
   const save = useGameStore((s) => s.save);
@@ -21,8 +23,9 @@ export function JournalDialog() {
   return (
     <GameDialog title="Журнал лесоруба" tabs={{ labels: TABS, value: tab, onChange: setTab }}>
       {tab === 0 && <SpeciesList save={save} />}
-      {tab === 1 && <FindsList save={save} />}
-      {tab === 2 && <StatGrid save={save} />}
+      {tab === 1 && <AnimalsList save={save} />}
+      {tab === 2 && <FindsList save={save} />}
+      {tab === 3 && <StatGrid save={save} />}
     </GameDialog>
   );
 }
@@ -60,6 +63,32 @@ function SpeciesList({ save }: { save: SaveData }) {
           <Unknown key={sp.id} title="Неизвестная порода" hint="Растёт где-то в неразведанном лесу." />
         ),
       )}
+    </CardGrid>
+  );
+}
+
+function AnimalsList({ save }: { save: SaveData }) {
+  const images = useGameStore((s) => s.thumbnails);
+  return (
+    <CardGrid>
+      {ANIMALS.map((animal, i) => {
+        const homes = animal.homes.map(([zone]) => ZONES[zone]!.name).join(', ');
+        return save.seenAnimals[i] ? (
+          <Card key={animal.id}>
+            <CardMedia
+              component="img" image={images[`animal${i}`]} alt=""
+              sx={{ height: 120, objectFit: 'contain', bgcolor: '#f6e8cc' }}
+            />
+            <CardContent>
+              <Typography variant="h3" gutterBottom>{animal.name}</Typography>
+              <Typography variant="body2" sx={{ color: 'text.secondary' }}>{animal.description}</Typography>
+              <Typography variant="body2">Живёт: {homes}</Typography>
+            </CardContent>
+          </Card>
+        ) : (
+          <Unknown key={animal.id} title="Незнакомый зверь" hint={`Следы ведут сюда: ${homes}`} />
+        );
+      })}
     </CardGrid>
   );
 }

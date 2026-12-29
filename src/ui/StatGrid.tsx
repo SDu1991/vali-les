@@ -1,6 +1,7 @@
 import Card from '@mui/material/Card';
 import CardContent from '@mui/material/CardContent';
 import Typography from '@mui/material/Typography';
+import { ANIMALS } from '../data/animals.ts';
 import { FINDS } from '../data/finds.ts';
 import { SPECIES } from '../data/species.ts';
 import { euro, playTime } from '../format.ts';
@@ -8,13 +9,14 @@ import type { SaveData } from '../store/save.ts';
 import { CardGrid } from './CardGrid.tsx';
 
 export function StatGrid({ save }: { save: SaveData }) {
-  const { stats, felled, finds } = save;
+  const { stats, felled, finds, seenAnimals } = save;
   const rows: [label: string, value: string | number][] = [
     ['Свалено деревьев', stats.trees],
     ['Продано брёвен', stats.sold],
     ['Заработано', euro(stats.earned)],
     ['Время в лесу', playTime(stats.seconds)],
     ['Пород в журнале', `${Object.keys(felled).length} из ${SPECIES.length}`],
+    ['Встречено зверей', `${Object.keys(seenAnimals).length} из ${ANIMALS.length}`],
     ['Находок', `${Object.keys(finds).length} из ${FINDS.length}`],
   ];
   return (

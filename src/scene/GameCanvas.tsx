@@ -2,6 +2,7 @@ import { Canvas } from '@react-three/fiber';
 import { NeutralToneMapping, PCFShadowMap } from 'three';
 import { useGameStore } from '../store/gameStore.ts';
 import { AdaptiveQuality } from './AdaptiveQuality.tsx';
+import { Animals } from './Animals.tsx';
 import { CameraRig } from './CameraRig.tsx';
 import { Daylight } from './Daylight.tsx';
 import { FelledTrees } from './FelledTrees.tsx';
@@ -51,6 +52,7 @@ export function GameCanvas() {
       <LogItems />
       <Particles />
       <Quad />
+      <Animals />
 
       <HandsLayer />
     </Canvas>

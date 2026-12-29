@@ -14,7 +14,9 @@ import { LogItems } from './LogItems.tsx';
 import { Particles } from './Particles.tsx';
 import { Quad } from './Quad.tsx';
 import { Sky } from './Sky.tsx';
+import { SunShafts } from './SunShafts.tsx';
 import { Terrain } from './Terrain.tsx';
+import { Undergrowth } from './Undergrowth.tsx';
 import { Weather } from './Weather.tsx';
 import { Yard } from './Yard.tsx';
 
@@ -44,9 +46,11 @@ export function GameCanvas() {
       <Sky />
       <Terrain />
       <Grass />
+      <Undergrowth />
       <Forest />
       <Yard />
       <Weather />
+      <SunShafts />
 
       <FelledTrees />
       <LogItems />

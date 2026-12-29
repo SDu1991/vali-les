@@ -3,7 +3,7 @@ import { useRef } from 'react';
 import { Group } from 'three';
 import { SP } from '../data/species.ts';
 import { clock } from '../game/core/clock.ts';
-import { solidMaterial, swayMaterial } from '../game/models/materials.ts';
+import { barkMaterial, leafMaterial, swayBarkMaterial } from '../game/models/materials.ts';
 import { TREE_MODELS } from '../game/models/treeModels.ts';
 import type { Tree } from '../game/world/forest.ts';
 import { useWorldStore, type CuttingTree, type FallingTree } from '../store/worldStore.ts';
@@ -19,20 +19,30 @@ export function FelledTrees() {
       {cutting.map((item) => <Cutting key={item.tree.id} item={item} />)}
       {falling.map((fall) => <Falling key={fall.id} fall={fall} />)}
       {stumps.map(({ tree, geometry }) => (
-        <mesh
-          key={tree.id} geometry={geometry} material={solidMaterial}
-          position={[tree.x, tree.y, tree.z]} castShadow receiveShadow dispose={null}
-        />
+        <group key={tree.id} position={[tree.x, tree.y, tree.z]} dispose={null}>
+          <mesh geometry={geometry} material={barkMaterial} castShadow receiveShadow />
+          <Roots tree={tree} />
+        </group>
       ))}
     </group>
   );
 }
 
 function Crown({ tree, cutHeight = 0 }: { tree: Tree; cutHeight?: number }) {
+  const { wood, leaves } = TREE_MODELS[tree.species]!.crown;
+  return (
+    <group position-y={-cutHeight} rotation-y={tree.rotation} scale={tree.scale}>
+      <mesh geometry={wood} material={swayBarkMaterial} castShadow />
+      {leaves && <mesh geometry={leaves} material={leafMaterial} castShadow />}
+    </group>
+  );
+}
+
+function Roots({ tree }: { tree: Tree }) {
   return (
     <mesh
-      geometry={TREE_MODELS[tree.species]!.crown} material={swayMaterial}
-      position-y={-cutHeight} rotation-y={tree.rotation} scale={tree.scale} castShadow
+      geometry={TREE_MODELS[tree.species]!.roots} material={barkMaterial}
+      rotation-y={tree.rotation} scale={tree.scale} castShadow receiveShadow
     />
   );
 }
@@ -47,7 +57,8 @@ function Cutting({ item }: { item: CuttingTree }) {
   });
   return (
     <group ref={group} position={[tree.x, tree.y, tree.z]} dispose={null}>
-      <mesh geometry={cut.geometry} material={solidMaterial} castShadow receiveShadow />
+      <mesh geometry={cut.geometry} material={barkMaterial} castShadow receiveShadow />
+      <Roots tree={tree} />
       <Crown tree={tree} />
     </group>
   );
@@ -62,7 +73,7 @@ function Falling({ fall }: { fall: FallingTree }) {
   return (
     <group ref={group} position={fall.start} dispose={null}>
       <mesh
-        geometry={fall.geometry} material={solidMaterial}
+        geometry={fall.geometry} material={barkMaterial}
         position-y={-fall.cutHeight} castShadow receiveShadow
       />
       <Crown tree={fall.tree} cutHeight={fall.cutHeight} />

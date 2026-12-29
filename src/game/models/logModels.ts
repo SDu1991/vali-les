@@ -11,7 +11,8 @@ export function makeLog(
 ): THREE.BufferGeometry {
   const sp = SPECIES[species]!;
   const { colors } = TREE_MODELS[species]!;
-  const builder = new ModelBuilder();
+  const builder = new ModelBuilder({ bark: true });
+  builder.mossiness = TREE_MODELS[species]!.moss * 0.4;
   const rows = Math.max(5, Math.round(length / (sp.birchBark ? 0.1 : 0.25)));
   builder.add(
     new THREE.CylinderGeometry(radiusTop, radiusBottom, length, 32, rows, true),
@@ -19,6 +20,7 @@ export function makeLog(
     (x, y, z) => barkColor(sp, colors, y + offset, Math.atan2(z, x)),
     0.03,
   );
+  builder.mossiness = null;
   for (const end of [-1, 1]) {
     const r = end < 0 ? radiusBottom : radiusTop;
     builder.add(

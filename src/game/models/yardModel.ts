@@ -1,9 +1,8 @@
 import * as THREE from 'three';
-import { ZONE } from '../../data/zones.ts';
-import { TAU, seededRandom } from '../core/math.ts';
-import { distanceToPath, groundHeight, zoneAt } from '../world/terrain.ts';
+import { TAU } from '../core/math.ts';
+import { distanceToPath, groundHeight } from '../world/terrain.ts';
 import { YARD, signPosts } from '../world/yard.ts';
-import { ModelBuilder, smoothShape, transform } from './ModelBuilder.ts';
+import { ModelBuilder, transform } from './ModelBuilder.ts';
 
 const WOOD = 0xc99a6b;
 const WOOD_DARK = 0xa97c57;
@@ -164,62 +163,6 @@ export function makeYard(): THREE.BufferGeometry {
   buildCampfire(builder);
   buildFenceAndPosts(builder);
   return builder.build();
-}
-
-/**
- * Камни и грибы, разбросанные по лесу.
- * Поделены на куски по 160 м: видеокарта пропускает те, что за спиной.
- */
-export function makeForestProps(): THREE.BufferGeometry[] {
-  const builders = new Map<string, ModelBuilder>();
-  const random = seededRandom(77);
-  for (let i = 0; i < 260; i++) {
-    const a = random() * TAU;
-    const r = 40 + random() * 245;
-    const x = Math.cos(a) * r;
-    const z = Math.sin(a) * r;
-    if (distanceToPath(x, z) < 3) continue;
-    const zone = zoneAt(x, z);
-    const key = `${Math.floor(x / 160)}_${Math.floor(z / 160)}`;
-    const builder = builders.get(key) ?? new ModelBuilder();
-    builders.set(key, builder);
-    if (i % 3) {
-      const size = 0.3 + random() * 0.9;
-      const color = zone === ZONE.north ? 0xeef4f7 : 0xbcbeb5;
-      builder.add(pebble(size, random() * 20), transform(x, groundHeight(x, z) + size * 0.12, z), color);
-      continue;
-    }
-    for (let k = 0; k < 4; k++) {
-      const mx = x + random() * 1.6;
-      const mz = z + random() * 1.6;
-      const my = groundHeight(mx, mz);
-      const size = 0.6 + random() * 0.7;
-      const cap = zone === ZONE.swamp ? 0xedda8c : random() < 0.4 ? 0xf28577 : 0xc4946c;
-      builder.add(
-        new THREE.CylinderGeometry(0.035 * size, 0.055 * size, 0.24 * size, 10, 1, true),
-        transform(mx, my + 0.1 * size, mz), 0xfdf5e4,
-      );
-      builder.add(
-        new THREE.SphereGeometry(0.17 * size, 14, 6, 0, TAU, 0, 1.75),
-        transform(mx, my + 0.2 * size, mz, 0, 0, 0, new THREE.Vector3(1, 0.8, 1)), cap,
-      );
-    }
-  }
-  return [...builders.values()].map((builder) => builder.build());
-}
-
-/** Гладкий валун: шар, чуть помятый плавными волнами. */
-function pebble(size: number, phase: number): THREE.BufferGeometry {
-  const shape = new THREE.IcosahedronGeometry(size, 3);
-  const p = shape.getAttribute('position');
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i) / size;
-    const y = p.getY(i) / size;
-    const z = p.getZ(i) / size;
-    const k = 1 + 0.16 * Math.sin(x * 2.3 + phase) + 0.12 * Math.sin(z * 2.9 - phase) * Math.cos(y * 2 + phase);
-    p.setXYZ(i, x * k * size, y * k * size * 0.72, z * k * size);
-  }
-  return smoothShape(shape);
 }
 
 export function makeSawDisc(): THREE.BufferGeometry {

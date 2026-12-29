@@ -3,7 +3,7 @@ import { useRef } from 'react';
 import { Mesh, type Quaternion } from 'three';
 import { SPECIES } from '../data/species.ts';
 import { clock } from '../game/core/clock.ts';
-import { glowMaterial, solidMaterial } from '../game/models/materials.ts';
+import { barkMaterial, glowMaterial, solidMaterial } from '../game/models/materials.ts';
 import { hands } from '../game/systems/toolUse.ts';
 import {
   useWorldStore, type CutMark, type FlyingItem, type LooseItem,
@@ -21,7 +21,7 @@ export function LogItems() {
           {trunk.logs.map((log, i) =>
             log.released ? null : (
               <mesh
-                key={i} geometry={log.geometry} material={solidMaterial}
+                key={i} geometry={log.geometry} material={barkMaterial}
                 position={log.position} quaternion={trunk.quaternion} castShadow receiveShadow
                 dispose={null}
               />
@@ -88,7 +88,7 @@ function Loose({ item }: { item: LooseItem }) {
   });
   return (
     <mesh
-      ref={ref} geometry={item.geometry} material={isLog ? solidMaterial : glowMaterial}
+      ref={ref} geometry={item.geometry} material={isLog ? barkMaterial : glowMaterial}
       position={item.position} quaternion={item.quaternion} castShadow receiveShadow dispose={null}
     />
   );

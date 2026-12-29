@@ -48,6 +48,7 @@ export function createTrunkCut(tree: Tree): TrunkCut {
   geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(vertexCount * 3), 3));
   geometry.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(vertexCount * 3), 3));
   geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(vertexCount * 3), 3));
+  geometry.setAttribute('aBark', new THREE.BufferAttribute(new Float32Array(vertexCount), 1));
   geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, end / 2, 0), end);
 
   const cut: TrunkCut = {
@@ -67,6 +68,8 @@ interface WallArrays {
   positions: Float32Array;
   normals: Float32Array;
   colors: Float32Array;
+  /** Где кора (1 плюс доля мха), а где гладкий срез (0). */
+  bark: Float32Array;
 }
 
 /** Точка на поверхности ствола: уровень level, сторона side. */
@@ -99,7 +102,7 @@ const cutColor = (palette: WoodColors, intact: number): THREE.Color =>
 /** Записывает боковую поверхность между уровнями from и to в массивы вершин. */
 function writeWall(tree: Tree, cut: TrunkCut, from: number, to: number, arrays: WallArrays): void {
   const sp = SPECIES[tree.species]!;
-  const palette = TREE_MODELS[tree.species]!.colors;
+  const { colors: palette, moss } = TREE_MODELS[tree.species]!;
   const point = new THREE.Vector3();
 
   // Сначала готовим каждую точку сетки, потом собираем из них треугольники.
@@ -135,6 +138,7 @@ function writeWall(tree: Tree, cut: TrunkCut, from: number, to: number, arrays: 
         arrays.positions.set(corner.position, vertex * 3);
         arrays.normals.set(corner.normal, vertex * 3);
         arrays.colors.set(isLedge ? corner.wood : corner.surface, vertex * 3);
+        arrays.bark[vertex] = isLedge || Math.min(...depths) < 0.975 ? 0 : 1 + moss;
         vertex++;
       }
     }
@@ -145,12 +149,14 @@ export function refreshGeometry(tree: Tree, cut: TrunkCut): void {
   const position = cut.geometry.getAttribute('position');
   const normal = cut.geometry.getAttribute('normal');
   const color = cut.geometry.getAttribute('color');
+  const bark = cut.geometry.getAttribute('aBark');
   writeWall(tree, cut, 0, cut.levels.length - 1, {
     positions: position.array as Float32Array,
     normals: normal.array as Float32Array,
     colors: color.array as Float32Array,
+    bark: bark.array as Float32Array,
   });
-  position.needsUpdate = normal.needsUpdate = color.needsUpdate = true;
+  position.needsUpdate = normal.needsUpdate = color.needsUpdate = bark.needsUpdate = true;
 }
 
 /**
@@ -223,11 +229,13 @@ export function slicePart(
   const size = (to - from) * SIDES * 6 * 3;
   const wall: WallArrays = {
     positions: new Float32Array(size), normals: new Float32Array(size), colors: new Float32Array(size),
+    bark: new Float32Array(size / 3),
   };
   writeWall(tree, cut, from, to, wall);
   const positions = [...wall.positions];
   const normals = [...wall.normals];
   const colors = [...wall.colors];
+  const bark = [...wall.bark];
   const palette = TREE_MODELS[tree.species]!.colors;
 
   /** Срез с годовыми кольцами. */
@@ -238,6 +246,7 @@ export function slicePart(
       positions.push(Math.cos(angleOf(side)) * r, y, Math.sin(angleOf(side)) * r);
       normals.push(0, faceUp ? 1 : -1, 0);
       colors.push(...ringColor(palette, part).toArray());
+      bark.push(0);
     };
     for (let side = 0; side < SIDES; side++) {
       for (let band = 0; band < CAP_BANDS; band++) {
@@ -258,5 +267,6 @@ export function slicePart(
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setAttribute('aBark', new THREE.Float32BufferAttribute(bark, 1));
   return geometry;
 }

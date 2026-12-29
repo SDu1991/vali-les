@@ -7,6 +7,7 @@ import { input } from '../core/input.ts';
 import { approach, clamp } from '../core/math.ts';
 import { PLAY_RADIUS, WATER_LEVEL, groundHeight, zoneAt } from '../world/terrain.ts';
 import { forEachTreeNear } from '../world/forest.ts';
+import { forEachObstacleNear, standingHeight } from '../world/obstacles.ts';
 import { YARD_BOXES } from '../world/yard.ts';
 import { SP } from '../../data/species.ts';
 import { burst } from './particles.ts';
@@ -73,6 +74,19 @@ export function collide(body: { x: number; z: number }, radius: number): boolean
     if (distance < min && distance > 1e-4) {
       body.x = tree.x + (dx / distance) * min;
       body.z = tree.z + (dz / distance) * min;
+      hit = true;
+    }
+  });
+  forEachObstacleNear(body.x, body.z, (obstacle) => {
+    // На низкие препятствия можно запрыгнуть и пройти поверху.
+    if (body === player && player.y > obstacle.top - 0.25) return;
+    const dx = body.x - obstacle.x;
+    const dz = body.z - obstacle.z;
+    const distance = Math.hypot(dx, dz);
+    const min = obstacle.radius + radius;
+    if (distance < min && distance > 1e-4) {
+      body.x = obstacle.x + (dx / distance) * min;
+      body.z = obstacle.z + (dz / distance) * min;
       hit = true;
     }
   });
@@ -148,7 +162,9 @@ export function updateWalking(dt: number): void {
   collide(player, BODY_RADIUS);
   avoidQuad();
 
-  const ground = Math.max(groundHeight(player.x, player.z), WATER_LEVEL - 0.55);
+  const ground = Math.max(
+    groundHeight(player.x, player.z), WATER_LEVEL - 0.55, standingHeight(player.x, player.y, player.z),
+  );
   if (input.keys.has('Space') && !player.airborne) {
     player.velocityY = 5;
     player.airborne = true;
@@ -161,6 +177,9 @@ export function updateWalking(dt: number): void {
       player.airborne = false;
       footstep();
     }
+  } else if (player.y - ground > 0.55) {
+    player.airborne = true; // Шагнули с камня или края ямы.
+    player.velocityY = 0;
   } else {
     player.y = approach(player.y, ground, 16, dt);
   }

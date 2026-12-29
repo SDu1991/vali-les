@@ -1,11 +1,11 @@
 import { useFrame } from '@react-three/fiber';
 import { useLayoutEffect, useMemo, useRef } from 'react';
-import { InstancedMesh, Vector3 } from 'three';
+import { InstancedMesh, Mesh, Vector3, type BufferGeometry, type Material } from 'three';
 import { SPECIES } from '../data/species.ts';
 import { clock } from '../game/core/clock.ts';
-import { solidMaterial, swayMaterial, windUniform } from '../game/models/materials.ts';
+import { barkMaterial, leafMaterial, stoneMaterial, swayBarkMaterial, windUniform } from '../game/models/materials.ts';
 import { TREE_MODELS } from '../game/models/treeModels.ts';
-import { makeForestProps } from '../game/models/yardModel.ts';
+import { makeForestProps } from '../game/models/forestProps.ts';
 import { daylight } from '../game/systems/daylight.ts';
 import { forestChunks, syncTreeInstance, type ForestChunk } from '../game/world/forest.ts';
 import { useGameStore } from '../store/gameStore.ts';
@@ -26,35 +26,45 @@ export function Forest() {
       {forestChunks.map((chunk) => (
         <Chunk key={chunk.key} chunk={chunk} />
       ))}
-      {props.map((geometry, i) => (
-        <mesh
-          key={i} geometry={geometry} material={solidMaterial} castShadow receiveShadow dispose={null}
-        />
-      ))}
+      {props.stones.map((geometry, i) => <Props key={i} geometry={geometry} material={stoneMaterial} />)}
+      {props.wood.map((geometry, i) => <Props key={i} geometry={geometry} material={barkMaterial} />)}
     </>
   );
 }
+
+/** Кусок леса с валунами или поваленными стволами. Вдали не рисуется, тень бросает только рядом. */
+function Props({ geometry, material }: { geometry: BufferGeometry; material: Material }) {
+  const ref = useRef<Mesh>(null!);
+  useFrame(({ camera }) => {
+    const { center, radius } = geometry.boundingSphere!;
+    const distance = Math.hypot(camera.position.x - center.x, camera.position.z - center.z) - radius;
+    ref.current.visible = distance < PROPS_DISTANCE;
+    ref.current.castShadow = distance < 20;
+  });
+  return <mesh ref={ref} geometry={geometry} material={material} receiveShadow dispose={null} />;
+}
+const PROPS_DISTANCE = 70;
 
 /** До какого расстояния рисовать подробную и среднюю модель дерева, м. На телефоне ближе. */
 const isPhone = matchMedia('(pointer: coarse)').matches;
 const NEAR_DISTANCE = isPhone ? 5 : 12;
 const MIDDLE_DISTANCE = isPhone ? 24 : 48;
-const SHADOW_DISTANCE = 40;
+const SHADOW_DISTANCE = 30;
 /** При низком качестве подробные модели видны ещё ближе. */
 const QUALITY_SCALE = [1, 0.75, 0.5, 0.3];
 
 function Chunk({ chunk }: { chunk: ForestChunk }) {
-  const ref = useRef<InstancedMesh>(null!);
+  const wood = useRef<InstancedMesh>(null!);
+  const leaves = useRef<InstancedMesh>(null);
   const model = TREE_MODELS[chunk.species]!;
 
   // До первого кадра расставляем деревья по местам.
   useLayoutEffect(() => {
-    const mesh = ref.current;
-    chunk.mesh = mesh;
+    chunk.meshes = [wood.current, leaves.current].filter((mesh) => mesh !== null);
     chunk.trees.forEach(syncTreeInstance);
-    mesh.computeBoundingSphere();
+    chunk.meshes.forEach((mesh) => mesh.computeBoundingSphere());
     return () => {
-      chunk.mesh = null;
+      chunk.meshes = [];
     };
   }, [chunk]);
 
@@ -71,22 +81,26 @@ function Chunk({ chunk }: { chunk: ForestChunk }) {
     const { center, radius } = bounds;
     const distance =
       Math.hypot(camera.position.x - center.x, camera.position.z - center.z) - radius;
-    const mesh = ref.current;
-    mesh.visible = distance < daylight.viewDistance; // Дальше всё скрыто туманом.
     const scale = QUALITY_SCALE[useGameStore.getState().quality]!;
-    mesh.geometry =
+    const shape =
       distance < NEAR_DISTANCE * scale ? model.near
       : distance < MIDDLE_DISTANCE * scale ? model.middle
       : model.far;
-    mesh.castShadow = distance < SHADOW_DISTANCE;
+    wood.current.geometry = shape.wood;
+    if (leaves.current && shape.leaves) leaves.current.geometry = shape.leaves;
+    for (const mesh of chunk.meshes) {
+      mesh.visible = distance < daylight.viewDistance; // Дальше всё скрыто туманом.
+      mesh.castShadow = distance < SHADOW_DISTANCE;
+    }
   });
 
+  const count = chunk.trees.length;
   return (
-    <instancedMesh
-      ref={ref}
-      args={[model.near, swayMaterial, chunk.trees.length]}
-      receiveShadow
-      dispose={null}
-    />
+    <>
+      <instancedMesh ref={wood} args={[model.near.wood, swayBarkMaterial, count]} receiveShadow dispose={null} />
+      {model.near.leaves && (
+        <instancedMesh ref={leaves} args={[model.near.leaves, leafMaterial, count]} receiveShadow dispose={null} />
+      )}
+    </>
   );
 }

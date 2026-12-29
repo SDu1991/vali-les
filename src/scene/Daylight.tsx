@@ -40,6 +40,8 @@ export function Daylight() {
     softLook.uGlow.value = 0.28 - night * 0.17;
     softLook.uRim.value = 0.35 - night * 0.1;
     softLook.uRimColor.value.copy(daylight.sun);
+    softLook.uSunDirection.value.copy(sunDirection);
+    softLook.uSunColor.value.copy(daylight.sun).multiplyScalar(1 - night * 0.85);
 
     fog.current.color.copy(daylight.horizon);
     fog.current.far = viewDistance * (1 - night * 0.2);

@@ -1,17 +1,28 @@
 import * as THREE from 'three';
 import { SPECIES, type Species } from '../../data/species.ts';
 import { TAU, clamp, noise, seededRandom, smoothstep } from '../core/math.ts';
+import { LEAF, type LeafKind } from './leafAtlas.ts';
 import { ModelBuilder, UP, smoothShape, transform } from './ModelBuilder.ts';
+
+/** Дерево на одном расстоянии: ствол с ветками и листва рисуются разными материалами. */
+export interface TreeShape {
+  wood: THREE.BufferGeometry;
+  leaves: THREE.BufferGeometry | null;
+}
 
 /** Готовые цвета и модели одной породы. */
 export interface TreeModel {
   colors: WoodColors;
-  /** Только крона: нужна, когда ствол уже рубят и он рисуется отдельно. */
-  crown: THREE.BufferGeometry;
-  /** Дерево целиком: вблизи, на среднем расстоянии и вдали. */
-  near: THREE.BufferGeometry;
-  middle: THREE.BufferGeometry;
-  far: THREE.BufferGeometry;
+  /** Сколько мха на коре, 0…1. */
+  moss: number;
+  /** Крона без ствола: нужна, когда ствол уже рубят и он рисуется отдельно. */
+  crown: TreeShape;
+  roots: THREE.BufferGeometry;
+  /** Корни попроще для старых пней. */
+  simpleRoots: THREE.BufferGeometry;
+  near: TreeShape;
+  middle: TreeShape;
+  far: TreeShape;
 }
 
 export interface WoodColors {
@@ -22,33 +33,46 @@ export interface WoodColors {
   heartwood: THREE.Color;
 }
 
-/** Сколько полигонов тратить на дерево в зависимости от расстояния. */
+/** Сколько деталей рисовать в зависимости от расстояния. */
 interface Detail {
-  /** Подробность шаров листвы: 20 × (n + 1)² треугольников. */
-  blob: number;
-  /** Сторон у яруса хвои и его профиль: [доля радиуса, доля высоты]. */
-  tierSides: number;
-  tierProfile: [number, number][];
+  /** Веточек с листьями на одном комке кроны, 0 значит «просто гладкий шар». */
+  sprigs: number;
+  sprigSize: number;
+  /** Подробность шара в середине комка: 20 × (n + 1)² треугольников. */
+  core: number;
+  /** Ярусов еловых лап, лап в ярусе и изгибов у каждой. */
+  whorls: number;
+  boughs: number;
+  boughSegments: number;
   branchSides: number;
+  /** Мелкие веточки на толстых ветках. */
+  twigs: boolean;
   trunkSides: number;
   /** Через сколько метров по высоте ставить кольца ствола. */
   trunkStep: number;
 }
 
 const NEAR: Detail = {
-  blob: 3, tierSides: 28, branchSides: 9, trunkSides: 20, trunkStep: 0.4,
-  tierProfile: [
-    [0, 1], [0.1, 0.94], [0.3, 0.68], [0.55, 0.4], [0.8, 0.17], [0.96, 0.03], [1, -0.03],
-    [0.94, -0.07], [0.7, 0.02], [0.35, 0.12], [0, 0.15],
-  ],
+  sprigs: 58, sprigSize: 0.66, core: 2, whorls: 24, boughs: 9, boughSegments: 3,
+  branchSides: 8, twigs: true, trunkSides: 18, trunkStep: 0.45,
 };
 const MIDDLE: Detail = {
-  blob: 2, tierSides: 15, branchSides: 5, trunkSides: 10, trunkStep: 1,
-  tierProfile: [[0, 1], [0.3, 0.68], [0.75, 0.21], [1, -0.03], [0.7, 0.02], [0, 0.15]],
+  sprigs: 18, sprigSize: 0.95, core: 1, whorls: 15, boughs: 7, boughSegments: 1,
+  branchSides: 5, twigs: false, trunkSides: 10, trunkStep: 1,
 };
 const FAR: Detail = {
-  blob: 1, tierSides: 9, branchSides: 3, trunkSides: 6, trunkStep: 3,
-  tierProfile: [[0, 1], [0.5, 0.44], [1, -0.03], [0, 0.12]],
+  sprigs: 6, sprigSize: 1.25, core: 1, whorls: 9, boughs: 5, boughSegments: 1,
+  branchSides: 3, twigs: false, trunkSides: 6, trunkStep: 3,
+};
+
+const LEAF_OF: Partial<Record<string, LeafKind>> = {
+  maple: LEAF.maple, oak: LEAF.oak, grandpa: LEAF.oak, ash: LEAF.pointed, alder: LEAF.pointed,
+  pine: LEAF.pine, sequoia: LEAF.pine,
+};
+/** Мох: много в топи и дубраве, почти нет на берёзе. */
+const MOSS_OF: Partial<Record<string, number>> = {
+  aspen: 0.35, birch: 0.12, alder: 0.9, pine: 0.4, spruce: 0.55, maple: 0.6, ash: 0.55,
+  larch: 0.45, oak: 0.95, cedar: 0.6, bogOak: 0.7, sequoia: 0.6, grandpa: 1,
 };
 
 /** Радиус ствола на высоте y: внизу расширяется к корням, вверху сужается. */
@@ -102,85 +126,112 @@ export function ringColor(colors: WoodColors, t: number): THREE.Color {
   return colors.wood.clone().lerp(colors.heartwood, clamp(depth, 0, 1));
 }
 
-/** Строит крону. */
-function buildCrown(sp: Species, builder: ModelBuilder, detail: Detail): void {
+/** Строит крону: ветки уходят в wood, листва в leaves. */
+function buildCrown(sp: Species, wood: ModelBuilder, leaves: ModelBuilder, detail: Detail): void {
   const random = seededRandom(sp.name.length * 77 + sp.logWeight);
-  const leaves = sp.leafColors.map((c) => new THREE.Color(c));
-  const leaf = (): THREE.Color => leaves[Math.floor(random() * leaves.length)]!.clone();
+  const palette = sp.leafColors.map((c) => new THREE.Color(c));
+  const leaf = (): THREE.Color => palette[Math.floor(random() * palette.length)]!.clone();
+  const kind = LEAF_OF[sp.id] ?? LEAF.small;
   const H = sp.height;
   const W = sp.crownWidth;
   const R = sp.radius;
+  const sunny = new THREE.Color(0xfff0b8);
+  const cool = new THREE.Color(0x51707c);
 
-  /** Пышный комок листвы: шар с мягкими буграми, сверху светлее, снизу темнее. */
+  /** Комок листвы: тёмная середина, а снаружи веточки с настоящими листьями. */
   const blob = (x: number, y: number, z: number, size: number, squash: number): void => {
-    const shape = new THREE.IcosahedronGeometry(size, detail.blob);
-    const p = shape.getAttribute('position');
-    const phase = random() * 20;
-    const v = new THREE.Vector3();
-    for (let i = 0; i < p.count; i++) {
-      v.fromBufferAttribute(p, i).divideScalar(size);
-      const bumps =
-        Math.sin(v.x * 4.2 + phase) * Math.sin(v.y * 4.6 + phase * 1.7) * Math.sin(v.z * 4.4 - phase) +
-        // Мелкие бугры видны только вблизи, на грубой модели они выглядели бы гранями.
-        (detail === NEAR ? 0.45 : 0) *
-          Math.sin(v.x * 8 - phase) * Math.sin(v.z * 8 + phase) * Math.cos(v.y * 7);
-      v.multiplyScalar(size * (1 + bumps * (detail === NEAR ? 0.13 : 0.08)));
-      p.setXYZ(i, v.x, v.y * squash, v.z);
+    const center = new THREE.Vector3(x, y, z);
+    const base = leaf();
+    const tone = (height: number, random01: number): THREE.Color => {
+      const t = clamp(height * 0.5 + 0.5, 0, 1);
+      const color = base.clone().multiplyScalar(0.62 + t * 0.42);
+      color.lerp(cool, (1 - t) * 0.16).lerp(sunny, smoothstep(0.6, 1, t) * 0.2);
+      return color.multiplyScalar(0.88 + random01 * 0.26);
+    };
+    const inner = detail.sprigs > 8 ? 0.8 : 0.96;
+    const core = new THREE.IcosahedronGeometry(size * inner, detail.core);
+    core.scale(1, squash, 1);
+    leaves.add(
+      smoothShape(core), transform(x, y, z),
+      (_x, py) => tone((py - y) / (size * squash), 0.3).multiplyScalar(detail.sprigs > 8 ? 0.7 : 0.94), 0.04,
+    );
+    for (let i = 0; i < detail.sprigs; i++) {
+      // Спираль Фибоначчи раскладывает веточки по шару равномерно.
+      const h = 1 - (2 * (i + 0.5)) / detail.sprigs;
+      const a = i * 2.39996 + random() * 0.7;
+      const flat = Math.sqrt(1 - h * h);
+      const out = new THREE.Vector3(Math.cos(a) * flat, h, Math.sin(a) * flat);
+      const direction = out.clone().add(
+        new THREE.Vector3(random() - 0.5, random() * 0.5 - 0.35, random() - 0.5).multiplyScalar(1.1),
+      ).normalize();
+      const length = Math.min(1.5, size * detail.sprigSize) * (0.8 + random() * 0.45);
+      const start = center.clone().add(out.clone().multiply(new THREE.Vector3(1, squash, 1)).multiplyScalar(size * 0.62));
+      const facing = new THREE.Vector3(random() - 0.5, random() - 0.2, random() - 0.5).add(out).normalize();
+      const color = tone(h, random());
+      leaves.sprig(
+        kind, start, direction, facing, { length, width: length * 0.95, droop: length * 0.14 },
+        out, (t) => color.clone().multiplyScalar(0.8 + t * 0.26),
+      );
     }
-    const color = leaf();
-    const shade = color.clone().multiplyScalar(0.74).lerp(new THREE.Color(0x6f86a8), 0.1);
-    const light = color.clone().lerp(new THREE.Color(0xfff6cf), 0.28);
-    const half = size * squash;
-    builder.add(smoothShape(shape), transform(x, y, z), (_x, py) => {
-      const t = clamp((py - y + half) / (2 * half), 0, 1);
-      return t < 0.55
-        ? shade.clone().lerp(color, smoothstep(0, 0.55, t))
-        : color.clone().lerp(light, smoothstep(0.55, 1, t));
-    }, 0.04);
   };
 
-  /** Ярус хвои: юбочка с волнистым краем, который загибается вниз. */
-  const tier = (y: number, radius: number, height: number, snowy = false): void => {
-    // LatheGeometry ждёт точки снизу вверх, иначе фигура вывернется наизнанку.
-    const profile = detail.tierProfile
-      .map(([r, h]) => new THREE.Vector2(r * radius, h * height))
-      .reverse();
-    const shape = new THREE.LatheGeometry(profile, detail.tierSides);
-    const p = shape.getAttribute('position');
-    const waves = 7 + Math.floor(random() * 3);
-    const phase = random() * TAU;
-    for (let i = 0; i < p.count; i++) {
-      const r = Math.hypot(p.getX(i), p.getZ(i)) / radius;
-      const angle = Math.atan2(p.getZ(i), p.getX(i));
-      const wave = Math.cos(angle * waves + phase) * r * r;
-      const k = 1 + wave * 0.1;
-      p.setXYZ(i, p.getX(i) * k, p.getY(i) - wave * height * 0.07, p.getZ(i) * k);
-    }
-    const color = leaf();
-    const shade = color.clone().multiplyScalar(0.7);
-    const light = color.clone().lerp(new THREE.Color(0xf4ffd9), 0.26);
+  /** Ель и лиственница: ярусы пушистых лап, свисающих под своим весом. */
+  const conifer = (from: number, to: number, width: number, droop: number, snowy = false): void => {
     const snow = new THREE.Color(0xfbfdff);
-    builder.add(smoothShape(shape), transform(0, y, 0, 0, random() * 6), (px, py, pz) => {
-      const h = (py - y) / height;
-      const r = Math.hypot(px, pz) / radius;
-      const base = h < 0.12 && r < 0.9 ? shade.clone() : shade.clone().lerp(light, smoothstep(0, 1, 0.35 + r * 0.55));
-      if (!snowy) return base;
-      const patch = noise(px * 1.3 + 30, pz * 1.3 + y + 30);
-      return base.lerp(snow, smoothstep(0.32, 0.6, patch + h * 0.5) * (h > 0.02 ? 1 : 0));
-    }, 0.04);
+    for (let i = 0; i < detail.whorls; i++) {
+      const t = i / (detail.whorls - 1);
+      const y = H * (from + (to - from) * t);
+      const reach = width * Math.pow(1 - t, 0.82) + 0.22;
+      const count = Math.max(4, Math.round(detail.boughs * (1 - t * 0.35)));
+      const base = leaf();
+      for (let k = 0; k < count; k++) {
+        const a = (k / count) * TAU + i * 1.9 + random() * 0.4;
+        const length = reach * (0.7 + random() * 0.45);
+        const lift = (random() - 0.5) * H * 0.045;
+        const direction = new THREE.Vector3(Math.cos(a), 0.12 + t * 0.55, Math.sin(a)).normalize();
+        const normal = new THREE.Vector3(Math.cos(a) * 0.55, 0.85, Math.sin(a) * 0.55).normalize();
+        const color = base.clone().multiplyScalar(0.72 + t * 0.26 + random() * 0.14);
+        const white = snowy ? 0.45 + random() * 0.5 : 0;
+        const fan = detail.boughSegments > 1 ? 1 : 1.3;
+        const needles = (u: number): THREE.Color =>
+          color.clone().multiplyScalar(0.62 + u * 0.5).lerp(sunny, u * 0.12).lerp(snow, white * smoothstep(0.15, 0.8, u));
+        const start = new THREE.Vector3(0, y + lift, 0);
+        const size = { length, width: length * fan, droop: length * droop * (1 - t * 0.6), segments: detail.boughSegments };
+        leaves.sprig(LEAF.bough, start, direction, UP, size, normal, needles);
+        // Вторая лапа стоит ребром: без неё сбоку дерево казалось бы стопкой блинов.
+        const sideways = new THREE.Vector3(-Math.sin(a), 0, Math.cos(a));
+        leaves.sprig(
+          LEAF.bough, start.clone().setY(start.y - length * 0.06), direction, sideways,
+          { ...size, length: length * 0.94, width: Math.min(length * 0.75, H * 0.13) }, normal,
+          (u) => needles(u).multiplyScalar(0.84),
+        );
+      }
+    }
+    // Тёмная середина, чтобы дерево не просвечивало насквозь.
+    const core = new THREE.ConeGeometry(width * 0.2, H * (to - from), detail.boughSegments > 1 ? 12 : 7, 3, true);
+    const dark = palette[0]!.clone().multiplyScalar(0.3).lerp(new THREE.Color(sp.barkColor), 0.15);
+    leaves.add(core, transform(0, H * (from + (to - from) / 2), 0), dark, 0);
+  };
+
+  const limb = (start: THREE.Vector3, direction: THREE.Vector3, length: number, thickness: number): void => {
+    const matrix = new THREE.Matrix4().compose(
+      start.clone().addScaledVector(direction, length / 2),
+      new THREE.Quaternion().setFromUnitVectors(UP, direction), new THREE.Vector3(1, 1, 1),
+    );
+    const shape = new THREE.CylinderGeometry(thickness * 0.38, thickness, length, detail.branchSides, 1, true);
+    wood.add(shape, matrix, sp.barkColor);
   };
 
   const branch = (y: number, angle: number, length: number, thickness: number, rise = 0.5): void => {
-    const dx = Math.cos(angle);
-    const dz = Math.sin(angle);
-    const direction = new THREE.Vector3(dx, rise, dz).normalize();
-    const matrix = new THREE.Matrix4().compose(
-      new THREE.Vector3(dx * length * 0.45, y + length * rise * 0.45, dz * length * 0.45),
-      new THREE.Quaternion().setFromUnitVectors(UP, direction),
-      new THREE.Vector3(1, 1, 1),
-    );
-    const shape = new THREE.CylinderGeometry(thickness * 0.35, thickness, length, detail.branchSides);
-    builder.add(shape, matrix, sp.barkColor);
+    const direction = new THREE.Vector3(Math.cos(angle), rise, Math.sin(angle)).normalize();
+    const start = new THREE.Vector3(0, y, 0);
+    limb(start, direction, length, thickness);
+    if (!detail.twigs) return;
+    for (let i = 0; i < 4; i++) {
+      const at = start.clone().addScaledVector(direction, length * (0.45 + i * 0.15));
+      const twist = new THREE.Vector3(random() - 0.5, 0.35 + random() * 0.4, random() - 0.5).multiplyScalar(1.7);
+      limb(at, direction.clone().add(twist).normalize(), length * (0.42 - i * 0.05), thickness * 0.34);
+    }
   };
 
   switch (sp.shape) {
@@ -203,16 +254,10 @@ function buildCrown(sp: Species, builder: ModelBuilder, detail: Detail): void {
       }
       break;
     case 'conifer':
-      for (let i = 0; i < 7; i++) {
-        const k = i / 7;
-        tier(H * (0.15 + k * 0.72), W * (1 - k * 0.8), H * 0.25, sp.snowy);
-      }
+      conifer(0.13, 0.99, W, 0.34, sp.snowy);
       break;
     case 'larch':
-      for (let i = 0; i < 8; i++) {
-        const k = i / 8;
-        tier(H * (0.22 + k * 0.67), W * (1 - k * 0.78) * (i & 1 ? 0.84 : 1), H * 0.17);
-      }
+      conifer(0.2, 0.99, W, 0.24);
       break;
     case 'dead':
       for (let i = 0; i < 7; i++) {
@@ -278,18 +323,63 @@ function buildTrunk(sp: Species, colors: WoodColors, builder: ModelBuilder, deta
   builder.add(smoothShape(shape), null, (x, y, z) => barkColor(sp, colors, y, Math.atan2(z, x)), 0.03);
 }
 
+/** Корни расходятся от ствола и ныряют в землю. */
+function buildRoots(sp: Species, colors: WoodColors, builder: ModelBuilder, sides: number): void {
+  const random = seededRandom(sp.logPrice * 13 + 7);
+  const count = sp.radius > 1 ? 9 : 6;
+  const r = trunkRadius(sp, 0);
+  for (let i = 0; i < count; i++) {
+    const a = (i / count) * TAU + random() * 0.7;
+    const reach = r * (1.5 + random() * 0.8) + 0.12;
+    const bend = (random() - 0.5) * 0.9;
+    const at = (distance: number, turn: number, y: number): THREE.Vector3 =>
+      new THREE.Vector3(Math.cos(a + turn) * distance, y, Math.sin(a + turn) * distance);
+    // У великанов корни шире, но не выше человеческого роста.
+    const thickness = Math.min(0.42, r * (0.27 + random() * 0.1));
+    const curve = new THREE.CatmullRomCurve3([
+      at(r * 0.62, 0, Math.min(1.7, r * 1.5 + 0.08)), at(r * 0.95, 0, Math.min(0.85, r * 0.62)), at(r + reach * 0.4, bend * 0.4, thickness * 0.5),
+      at(r + reach * 0.75, bend * 0.8, -0.02), at(r + reach, bend, -0.16),
+    ]);
+    const shape = new THREE.TubeGeometry(curve, 9, thickness, sides, false);
+    // Сужаем корень к концу.
+    const p = shape.getAttribute('position');
+    const ring = sides + 1;
+    for (let k = 0; k < p.count; k++) {
+      const t = Math.floor(k / ring) / 9;
+      const middle = curve.getPointAt(t);
+      const k2 = 1 - t * 0.68;
+      p.setXYZ(
+        k, middle.x + (p.getX(k) - middle.x) * k2, middle.y + (p.getY(k) - middle.y) * k2,
+        middle.z + (p.getZ(k) - middle.z) * k2,
+      );
+    }
+    builder.add(shape, null, (x, y, z) => barkColor(sp, colors, Math.max(0.5, y + 0.5), Math.atan2(z, x)), 0.04);
+  }
+}
+
 function buildModel(sp: Species): TreeModel {
   const colors = makeColors(sp);
-  const whole = (detail: Detail): THREE.BufferGeometry => {
-    const builder = new ModelBuilder();
-    buildCrown(sp, builder, detail);
-    buildTrunk(sp, colors, builder, detail);
+  const moss = MOSS_OF[sp.id] ?? 0.4;
+  const shape = (detail: Detail, withTrunk: boolean): TreeShape => {
+    const wood = new ModelBuilder({ bark: true });
+    wood.mossiness = moss;
+    const leaves = new ModelBuilder({ leaves: true });
+    buildCrown(sp, wood, leaves, detail);
+    if (withTrunk) {
+      buildTrunk(sp, colors, wood, detail);
+      if (detail !== FAR) buildRoots(sp, colors, wood, detail === NEAR ? 8 : 5);
+    }
+    return { wood: wood.build(), leaves: sp.shape === 'dead' ? null : leaves.build() };
+  };
+  const roots = (sides: number): THREE.BufferGeometry => {
+    const builder = new ModelBuilder({ bark: true });
+    builder.mossiness = moss;
+    buildRoots(sp, colors, builder, sides);
     return builder.build();
   };
-  const crown = new ModelBuilder();
-  buildCrown(sp, crown, NEAR);
   return {
-    colors, crown: crown.build(), near: whole(NEAR), middle: whole(MIDDLE), far: whole(FAR),
+    colors, moss, crown: shape(NEAR, false), roots: roots(8), simpleRoots: roots(4),
+    near: shape(NEAR, true), middle: shape(MIDDLE, true), far: shape(FAR, true),
   };
 }
 

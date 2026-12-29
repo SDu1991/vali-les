@@ -59,8 +59,24 @@ function createGroundMaterial(): MeshLambertMaterial {
       .replace(
         '#include <map_fragment>',
         `#include <map_fragment>
-        float spots = softNoise(vGround.xz * 1.3) * 0.6 + softNoise(vGround.xz * 4.7) * 0.4;
-        diffuseColor.rgb *= 0.95 + spots * 0.1;`,
+        // Лесная подстилка: крупные пятна почвы, травинки и мелкий мусор.
+        float patches = softNoise(vGround.xz * 0.33) * 0.6 + softNoise(vGround.xz * 1.3 + 7.0) * 0.4;
+        float litter = softNoise(vGround.xz * 4.7) * 0.55 + softNoise(vGround.xz * 13.0) * 0.45;
+        float soil = smoothstep(0.5, 0.78, patches + (litter - 0.5) * 0.35);
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.84, 0.74, 0.62), soil * 0.55);
+        diffuseColor.rgb *= 0.88 + litter * 0.2;
+        float relief = litter * 0.05 + patches * 0.05;`,
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+        vec3 dpx = dFdx(-vViewPosition);
+        vec3 dpy = dFdy(-vViewPosition);
+        vec3 r1 = cross(dpy, normal);
+        vec3 r2 = cross(normal, dpx);
+        float det = dot(dpx, r1);
+        float near = 1.0 - smoothstep(8.0, 30.0, length(vViewPosition));
+        normal = normalize(abs(det) * normal - sign(det) * (dFdx(relief) * r1 + dFdy(relief) * r2) * near);`,
       );
   };
   material.customProgramCacheKey = () => 'soft-ground';

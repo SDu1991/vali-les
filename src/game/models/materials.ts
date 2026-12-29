@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { leafTexture } from './leafAtlas.ts';
 
 /** Общие материалы. Их нельзя уничтожать: ими пользуется весь мир. */
 
@@ -9,6 +10,9 @@ export const softLook = {
   /** Светлый контур по краю формы. */
   uRim: { value: 0.35 },
   uRimColor: { value: new THREE.Color(0xfff4e0) },
+  /** Куда светит солнце и насколько сильно оно просвечивает листья. */
+  uSunDirection: { value: new THREE.Vector3(0, 1, 0) },
+  uSunColor: { value: new THREE.Color(0xfff4e0) },
 };
 
 export const windUniform = { value: 0 };
@@ -20,24 +24,108 @@ interface LookOptions {
   rim?: number;
   /** Добавочное свечение, например для находок. */
   extraGlow?: number;
+  /** bark: трещины коры и мох; stone: шероховатый камень со мхом; leaf: просвечивающая листва. */
+  surface?: 'smooth' | 'bark' | 'stone' | 'leaf';
 }
 
 /** Добавляет к обычному материалу Three.js свечение, контур и ветер. */
+/** Плавный трёхмерный шум. Из него сделаны трещины коры, камень и пятна мха. */
+const NOISE = /* glsl */ `
+  float hash31(vec3 p) {
+    p = fract(p * 0.1031);
+    p += dot(p, p.yzx + 33.33);
+    return fract((p.x + p.y) * p.z);
+  }
+  float noise3(vec3 p) {
+    vec3 i = floor(p);
+    vec3 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(
+      mix(mix(hash31(i), hash31(i + vec3(1, 0, 0)), f.x),
+          mix(hash31(i + vec3(0, 1, 0)), hash31(i + vec3(1, 1, 0)), f.x), f.y),
+      mix(mix(hash31(i + vec3(0, 0, 1)), hash31(i + vec3(1, 0, 1)), f.x),
+          mix(hash31(i + vec3(0, 1, 1)), hash31(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+  }`;
+
+/** Высота рельефа в точке: по ней темнеют трещины и поворачиваются нормали. */
+const RELIEF = {
+  bark: /* glsl */ `
+    float rough = step(0.5, vBark);
+    vec3 grain = vLocal * vec3(9.0, 1.7, 9.0);
+    float ridges = 1.0 - abs(noise3(grain + noise3(vLocal * 2.3) * 1.6) * 2.0 - 1.0);
+    float fine = noise3(vLocal * vec3(34.0, 9.0, 34.0));
+    float relief = (ridges * 0.75 + fine * 0.25) * rough;
+    float cracks = mix(1.0, 0.66 + 0.42 * smoothstep(0.15, 0.8, ridges * 0.8 + fine * 0.3), rough);
+    float mossAmount = max(0.0, vBark - 1.0) * rough;
+    float reliefScale = 0.03;`,
+  stone: /* glsl */ `
+    float lumps = noise3(vWorld * 2.1);
+    float fine = noise3(vWorld * 11.0);
+    float relief = lumps * 0.7 + fine * 0.3;
+    float cracks = 0.82 + 0.26 * smoothstep(0.2, 0.8, relief);
+    float mossAmount = 0.8;
+    float reliefScale = 0.05;`,
+};
+
+const MOSS = /* glsl */ `
+    // Мох любит верх, низ у земли и северную сторону.
+    float patches = noise3(vWorld * 1.7) * 0.6 + noise3(vWorld * 6.5) * 0.4;
+    float shade = max(0.0, vWorldNormal.y) * 0.75 + max(0.0, -vWorldNormal.z) * 0.22
+      + 0.45 * (1.0 - smoothstep(0.0, 1.3, vLocal.y)) * mossAmount;
+    float moss = smoothstep(0.42, 0.62, shade * 0.62 + patches * 0.62 - 0.12) * mossAmount;
+    vec3 mossColor = mix(vec3(0.19, 0.34, 0.07), vec3(0.42, 0.56, 0.16), fine);
+    diffuseColor.rgb = mix(diffuseColor.rgb * cracks, mossColor, moss * 0.88);`;
+
+/** Поворачивает нормаль по рельефу, чтобы на трещинах играл свет. */
+const BUMP = /* glsl */ `
+    vec3 dpx = dFdx(-vViewPosition);
+    vec3 dpy = dFdy(-vViewPosition);
+    float height = relief * reliefScale;
+    vec3 r1 = cross(dpy, normal);
+    vec3 r2 = cross(normal, dpx);
+    float det = dot(dpx, r1);
+    vec3 slope = sign(det) * (dFdx(height) * r1 + dFdy(height) * r2);
+    // Вдали рельеф мельче пикселя: плавно убираем его, чтобы не рябило.
+    float near = 1.0 - smoothstep(10.0, 28.0, length(vViewPosition));
+    normal = normalize(abs(det) * normal - slope * near);`;
+
+/** Добавляет к обычному материалу Three.js свечение, контур, ветер и рельеф. */
 export function withSoftLook<T extends THREE.Material>(material: T, options: LookOptions = {}): T {
-  const { sway = false, rim = 1, extraGlow = 0 } = options;
+  const { sway = false, rim = 1, extraGlow = 0, surface = 'smooth' } = options;
+  const relief = surface === 'bark' || surface === 'stone' ? RELIEF[surface] : null;
+  const isLeaf = surface === 'leaf';
+  const needsWorld = relief !== null || isLeaf;
+
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, softLook, { uTime: windUniform });
+    const varyings = needsWorld ? 'varying vec3 vWorld, vLocal, vWorldNormal; varying float vBark;' : '';
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
         `#include <common>
         uniform float uGlow, uRim;
-        uniform vec3 uRimColor;`,
+        uniform vec3 uRimColor, uSunDirection, uSunColor;
+        ${varyings}
+        ${relief ? NOISE : ''}`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        ${relief ? relief + MOSS : ''}`,
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+        ${relief ? BUMP : ''}
+        ${isLeaf ? 'normal = normalize(vNormal);' : ''}`,
       )
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
-        totalEmissiveRadiance += diffuseColor.rgb * (uGlow + ${extraGlow.toFixed(2)});`,
+        totalEmissiveRadiance += diffuseColor.rgb * (uGlow + ${extraGlow.toFixed(2)});
+        ${isLeaf ? `// Солнце сквозь листья: тёплое свечение, если смотреть против света.
+        float through = pow(saturate(dot(normalize(vWorld - cameraPosition), uSunDirection)), 5.0);
+        totalEmissiveRadiance += diffuseColor.rgb * uSunColor * through * 0.7;` : ''}`,
       )
       .replace(
         '#include <opaque_fragment>',
@@ -45,10 +133,10 @@ export function withSoftLook<T extends THREE.Material>(material: T, options: Loo
         outgoingLight += diffuseColor.rgb * uRimColor * edge * uRim * ${rim.toFixed(2)};
         #include <opaque_fragment>`,
       );
-    if (!sway) return;
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uTime;')
-      .replace(
+
+    let vertex = shader.vertexShader;
+    if (sway) {
+      vertex = vertex.replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
         vec3 origin = vec3(0.0);
@@ -57,11 +145,39 @@ export function withSoftLook<T extends THREE.Material>(material: T, options: Loo
         #endif
         float bend = max(0.0, position.y - 2.5) * 0.011;
         transformed.x += sin(uTime * 1.2 + origin.x * 0.21 + position.y * 0.3) * bend;
-        transformed.z += cos(uTime * 0.9 + origin.z * 0.21 + position.x * 0.4) * bend;`,
+        transformed.z += cos(uTime * 0.9 + origin.z * 0.21 + position.x * 0.4) * bend;
+        ${isLeaf ? `// Каждая веточка ещё и дрожит сама по себе.
+        float flutter = sin(uTime * 3.1 + dot(position + origin, vec3(3.1, 2.3, 4.7))) * 0.028;
+        transformed += objectNormal * flutter;` : ''}`,
       );
+    }
+    if (needsWorld) {
+      vertex = vertex.replace(
+        '#include <project_vertex>',
+        `#include <project_vertex>
+        mat4 toWorld = modelMatrix;
+        #ifdef USE_INSTANCING
+          toWorld = modelMatrix * instanceMatrix;
+        #endif
+        #ifdef USE_BATCHING
+          toWorld = modelMatrix * batchingMatrix;
+        #endif
+        vWorld = (toWorld * vec4(transformed, 1.0)).xyz;
+        vWorldNormal = normalize(mat3(toWorld) * objectNormal);
+        vLocal = position;
+        ${surface === 'bark' ? 'vBark = aBark;' : 'vBark = 1.0;'}`,
+      );
+    }
+    shader.vertexShader = vertex.replace(
+      '#include <common>',
+      `#include <common>
+      uniform float uTime;
+      ${varyings}
+      ${surface === 'bark' ? 'attribute float aBark;' : ''}`,
+    );
   };
   // Three.js делит готовые шейдеры между материалами, ключ не даёт перепутать варианты.
-  material.customProgramCacheKey = () => `soft-${sway}-${rim}-${extraGlow}`;
+  material.customProgramCacheKey = () => `soft-${sway}-${rim}-${extraGlow}-${surface}`;
   return material;
 }
 
@@ -72,8 +188,21 @@ const paint = (specular: number, shininess: number): THREE.MeshPhongMaterial =>
 /** Дерево, камень, ткань, постройки. */
 export const solidMaterial = withSoftLook(paint(0x2b2a28, 22));
 
-/** Листва и хвоя на ветру. */
-export const swayMaterial = withSoftLook(paint(0x1d211a, 14), { sway: true, rim: 1.2 });
+/** Кора: трещины и мох рисует шейдер. Верх дерева качается на ветру. */
+export const barkMaterial = withSoftLook(paint(0x1c1a18, 10), { surface: 'bark', rim: 0.6 });
+export const swayBarkMaterial = withSoftLook(paint(0x1c1a18, 10), { surface: 'bark', rim: 0.6, sway: true });
+
+/** Валуны. */
+export const stoneMaterial = withSoftLook(paint(0x26282a, 16), { surface: 'stone', rim: 0.6 });
+
+/** Листва и хвоя: веточки вырезаны по картинке, на ветру дрожат, на солнце просвечивают. */
+export const leafMaterial = withSoftLook(
+  new THREE.MeshPhongMaterial({
+    vertexColors: true, map: leafTexture, alphaTest: 0.34, side: THREE.DoubleSide,
+    specular: 0x1b2016, shininess: 18,
+  }),
+  { surface: 'leaf', sway: true, rim: 0.5 },
+);
 
 /** Топор и пила: блик ярче и меньше. */
 export const glossyMaterial = withSoftLook(paint(0x5a6064, 46), { rim: 0.8 });

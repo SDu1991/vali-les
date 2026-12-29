@@ -33,8 +33,8 @@ export interface ForestChunk {
   key: string;
   species: number;
   trees: Tree[];
-  /** Заполняет компонент scene/Forest.tsx, когда создаст сетку. */
-  mesh: InstancedMesh | null;
+  /** Сетки ствола и листвы. Заполняет компонент scene/Forest.tsx. */
+  meshes: InstancedMesh[];
 }
 
 export const trees: Tree[] = [];
@@ -133,7 +133,7 @@ function splitIntoChunks(): ForestChunk[] {
     const key = `${column}_${row}_${tree.species}`;
     let chunk = map.get(key);
     if (!chunk) {
-      chunk = { key, species: tree.species, trees: [], mesh: null };
+      chunk = { key, species: tree.species, trees: [], meshes: [] };
       map.set(key, chunk);
     }
     tree.chunk = chunk;
@@ -150,8 +150,7 @@ const VERTICAL = new Vector3(0, 1, 0);
 
 /** Показывает целое дерево в общей сетке участка или прячет его, если его уже рубят. */
 export function syncTreeInstance(tree: Tree): void {
-  const mesh = tree.chunk?.mesh;
-  if (!mesh) return;
+  const meshes = tree.chunk?.meshes ?? [];
   const matrix = tree.state === 'standing'
     ? new Matrix4().compose(
         new Vector3(tree.x, tree.y, tree.z),
@@ -159,8 +158,10 @@ export function syncTreeInstance(tree: Tree): void {
         new Vector3(tree.scale, tree.scale, tree.scale),
       )
     : HIDDEN;
-  mesh.setMatrixAt(tree.instance, matrix);
-  mesh.instanceMatrix.needsUpdate = true;
+  for (const mesh of meshes) {
+    mesh.setMatrixAt(tree.instance, matrix);
+    mesh.instanceMatrix.needsUpdate = true;
+  }
 }
 
 /** Возвращает на место все срубленные деревья. */

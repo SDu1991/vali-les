@@ -1,5 +1,5 @@
 import { ZONE } from '../../data/zones.ts';
-import { clamp, lerp, noise, smoothstep } from '../core/math.ts';
+import { TAU, clamp, lerp, noise, seededRandom, smoothstep } from '../core/math.ts';
 
 /**
  * Рельеф и границы лесов. Здесь только расчёты, без Three.js:
@@ -59,6 +59,38 @@ export function zoneAt(x: number, z: number): number {
   return ZONE.oaks;
 }
 
+/** Ниже этой высоты вне топи земля не опускается, иначе яма считалась бы водоёмом. */
+const DRY_FLOOR = -0.95;
+
+/** Ямы: старые воронки и просевшая земля. */
+export const PITS = (() => {
+  const random = seededRandom(4242);
+  return Array.from({ length: 95 }, () => {
+    const angle = random() * TAU;
+    const distance = 60 + Math.sqrt(random()) * 205;
+    return {
+      x: Math.cos(angle) * distance, z: Math.sin(angle) * distance,
+      radius: 3.6 + random() * 4.2, depth: 0.9 + random() * 1.5,
+    };
+  });
+})();
+
+/** Мелкий рельеф поверх больших холмов. */
+function ruggedness(x: number, z: number): number {
+  // Гребень шума превращается в извилистый овраг.
+  const ridge = 1 - Math.abs(noise(x * 0.017 + 50, z * 0.017 + 9) * 2 - 1);
+  let h = -2.6 * smoothstep(0.86, 0.985, ridge);
+  // Склоны покруче и кочки.
+  h += (noise(x * 0.06 + 3, z * 0.06 + 70) - 0.5) * 2.6 + (noise(x * 0.19, z * 0.19 + 20) - 0.5) * 0.75;
+  for (const pit of PITS) {
+    const d = Math.hypot(x - pit.x, z - pit.z) / pit.radius;
+    if (d > 1.5) continue;
+    // Чаша с невысоким валиком по краю.
+    h += -pit.depth * (1 - smoothstep(0, 1, d)) + 0.32 * Math.exp(-((d - 1.08) ** 2) * 26);
+  }
+  return h;
+}
+
 /** Высота по формуле. Медленная, поэтому ниже она один раз считается для сетки. */
 function computeHeight(x: number, z: number): number {
   const r = Math.hypot(x, z);
@@ -75,6 +107,9 @@ function computeHeight(x: number, z: number): number {
   // Тропа через топь не уходит под воду.
   const path = distanceToPath(x, z);
   if (path < 9) h = lerp(h, swamp > 0.2 ? Math.max(h, -0.55) : h, 1 - path / 9);
+  // Овраги, кочки и ямы. У тропы и во дворе земля остаётся ровной.
+  const wild = smoothstep(5, 13, path) * smoothstep(34, 60, r) * (1 - swamp) * (1 - smoothstep(270, 284, r));
+  if (wild > 0) h = Math.max(DRY_FLOOR, h + ruggedness(x, z) * wild);
   // Каменный вал по краю карты.
   return h + Math.max(0, (Math.min(r, 322) - 286) / 26) ** 2 * 13;
 }

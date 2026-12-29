@@ -2,6 +2,8 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
 export default defineConfig({
+  // Относительные пути: сборка работает и в корне сайта, и в папке, как на GitHub Pages.
+  base: './',
   plugins: [react()],
   server: {
     port: 5173,

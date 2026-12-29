@@ -5,6 +5,10 @@
 
 Сделана на React 19, TypeScript 7, React Three Fiber 9, Three.js, Material UI 9 и Vite 8.
 
+**Играть в браузере: https://sdu1991.github.io/vali-les/**
+
+Сайт сам обновляется через пару минут после пуша в `main`, за это отвечает `.github/workflows/pages.yml`.
+
 ## Как запустить
 
 1. Установи [Node.js](https://nodejs.org), версию LTS (нужна 22.12 или новее). Вместе с ним ставится npm.

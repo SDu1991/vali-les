@@ -8,6 +8,11 @@ import { cargoWeight } from '../../store/save.ts';
 import { world } from '../../store/worldStore.ts';
 import { damageShare } from '../world/structures.ts';
 import { findAction, type Action } from './actions.ts';
+import type { Tree } from '../world/forest.ts';
+import { currentSeason } from './calendar.ts';
+import { guideline } from './fellPlan.ts';
+import { questLine } from './neighbours.ts';
+import { priceFactor } from './woods.ts';
 import { currentGoal, type Goal } from './goals.ts';
 import { quad } from './quad.ts';
 import { currentSaw, isSawInHands, session } from './session.ts';
@@ -71,6 +76,8 @@ function readHud(): HudState {
     riding: quad.riding,
     cartWeight: cart.held ? cargoWeight(save.barrow) : null,
     hasSaw: save.saw > 0,
+    season: currentSeason().name,
+    quest: questLine(),
     canFix: saw
       ? save.canisterFull && save.fuel < saw.tank * 0.7
       : Boolean(save.gear.stone) && save.sharpness < 70,
@@ -93,15 +100,25 @@ function readTarget(): TargetInfo | null {
   if (!target) return null;
   if (target.kind === 'animal') {
     const { name, temper } = target.animal.kind;
-    return { title: name, hint: temper ? 'бей и отступай от броска' : 'добыча', hardness: null, price: null };
+    return { title: name, hint: temper ? 'бей и отступай от броска' : 'добыча', ...NO_FALL };
   }
   if (target.kind === 'part') {
-    return { title: target.part.name, hint: 'можно сломать', hardness: null, price: null };
+    return { title: target.part.name, hint: 'можно сломать', ...NO_FALL };
   }
   const { name, hardness, logPrice } = SPECIES[target.species]!;
   return target.kind === 'mark'
-    ? { title: `${name}: распил`, hint: 'режь по оранжевой метке', hardness: null, price: null }
-    : { title: name, hint: null, hardness, price: logPrice * target.tree.scale ** 2 };
+    ? { title: `${name}: распил`, hint: 'режь по оранжевой метке', ...NO_FALL }
+    : {
+        title: name, hint: null, hardness: hardness * currentSeason().hardness,
+        price: logPrice * target.tree.scale ** 2 * priceFactor(), ...fallInfo(target.tree),
+      };
+}
+
+const NO_FALL = { hardness: null, price: null, fall: null, mood: 'plain' } as const;
+
+function fallInfo(tree: Tree): Pick<TargetInfo, 'fall' | 'mood'> {
+  const { plan } = guideline;
+  return plan?.tree === tree ? { fall: plan.text, mood: plan.mood } : { fall: null, mood: 'plain' };
 }
 
 function isSame(a: object | null, b: object | null): boolean {

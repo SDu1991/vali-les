@@ -137,7 +137,7 @@ function shootAll(gl: THREE.WebGLRenderer): Impostors {
 function createMaterial(colors: THREE.Texture, normals: THREE.Texture): THREE.Material {
   const material = withSoftLook(
     new THREE.MeshPhongMaterial({ map: colors, alphaTest: 0.4, specular: 0x1b2016, shininess: 18 }),
-    { surface: 'leaf', rim: 0.5 },
+    { surface: 'leaf', rim: 0.5, leafUp: 'photoUp' },
   );
   const softLook = material.onBeforeCompile;
   material.onBeforeCompile = (shader, renderer) => {
@@ -168,7 +168,9 @@ function createMaterial(colors: THREE.Texture, normals: THREE.Texture): THREE.Ma
         // На мелких копиях картинки края тают, поэтому усиливаем их: крона не худеет вдали.
         vec2 texel = vMapUv * vec2(${VIEWS * CELL_WIDTH}.0, ${SPECIES_COUNT * CELL_HEIGHT}.0);
         float level = 0.5 * log2(max(dot(dFdx(texel), dFdx(texel)), dot(dFdy(texel), dFdy(texel))));
-        diffuseColor.a *= 1.0 + max(0.0, level) * 0.3;`,
+        diffuseColor.a *= 1.0 + max(0.0, level) * 0.3;
+        vec4 photoTurn = texture2D(uNormals, vMapUv);
+        float photoUp = photoTurn.y / max(photoTurn.a, 0.02) * 2.0 - 1.0;`,
       )
       .replace(
         'normal = normalize(vNormal);',

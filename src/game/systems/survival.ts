@@ -15,6 +15,7 @@ import type { Plant } from '../world/undergrowth.ts';
 import { pickPlant } from '../world/undergrowth.ts';
 import { YARD } from '../world/yard.ts';
 import { returnAnimalsHome } from './animals.ts';
+import { currentSeason } from './calendar.ts';
 import { daylight } from './daylight.ts';
 import { startGesture } from './gestures.ts';
 import { distanceToFire } from './fires.ts';
@@ -97,6 +98,7 @@ function comfort(): number {
     // В горах холоднее с каждым метром.
     : currentZone.index === ZONE.mountains ? 84 - Math.max(0, player.y - 12) * 0.9 - daylight.night * 34
     : 100 - daylight.night * 38;
+  value -= currentSeason().chill;
   if (session.save.gear.coat) value += 36;
   if (waterDepth(player.x, player.z) > 0.05 && !quad.riding) value -= 30;
   if (distanceToFire() < 6.5) value = 100;
@@ -189,6 +191,8 @@ function faint(): void {
 
 export function sleep(): void {
   const { save } = session;
+  // Проснулись уже следующим утром.
+  if (save.dayTime > 0.03) save.day++;
   save.dayTime = 0.03;
   if (isSurvivalOn()) {
     change('health', 45);

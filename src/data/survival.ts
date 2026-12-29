@@ -2,7 +2,7 @@
 
 export type SupplyId =
   | 'berries' | 'mushrooms' | 'toadstool' | 'rawMeat' | 'friedMeat' | 'burntMeat' | 'bread' | 'stew'
-  | 'bandage' | 'medkit' | 'coal' | 'matches' | 'stick';
+  | 'bandage' | 'medkit' | 'coal' | 'matches' | 'stick' | 'sapling';
 
 export type VitalId = 'health' | 'food' | 'water' | 'stamina' | 'warmth';
 
@@ -72,6 +72,10 @@ export const SUPPLIES: Supply[] = [
   {
     id: 'matches', name: 'Спички', price: 6, pack: 5,
     description: 'Одна спичка и три ветки, и у тебя костёр в любом месте.',
+  },
+  {
+    id: 'sapling', name: 'Саженцы', price: 12, pack: 3,
+    description: 'Подойди к пню и посади. Лес вернётся, а иногда вырастет редкая порода.',
   },
   { id: 'stick', name: 'Сухие ветки', description: 'Валяются по всему лесу. Идут в костёр.' },
 ];

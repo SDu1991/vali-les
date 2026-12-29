@@ -52,7 +52,11 @@ const tinted = new Color();
 
 export function updateDaylight(dt: number, zoneIndex: number): void {
   const { save } = session;
-  save.dayTime = (save.dayTime + dt / DAY_LENGTH) % 1;
+  save.dayTime += dt / DAY_LENGTH;
+  if (save.dayTime >= 1) {
+    save.dayTime %= 1;
+    save.day++;
+  }
   const t = save.dayTime;
 
   let i = 0;

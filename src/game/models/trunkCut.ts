@@ -168,7 +168,7 @@ export function carve(
 ): void {
   const { levels, radii, original } = cut;
   // Помогаем игроку: удар рядом с прежним вырезом попадает в него.
-  const snap = isSaw ? 0.5 : 0.34;
+  const snap = 0.9;
   const aimed = cut.progress > 0 && Math.abs(cut.cutHeight - height) < snap ? cut.cutHeight : height;
 
   let row = 3;

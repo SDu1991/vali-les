@@ -2,7 +2,7 @@ import { useFrame } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
 import { Mesh } from 'three';
 import { clock } from '../game/core/clock.ts';
-import { solidMaterial } from '../game/models/materials.ts';
+import { outdoorMaterial, solidMaterial } from '../game/models/materials.ts';
 import { makeAxe } from '../game/models/toolModels.ts';
 import {
   makeGrandpaFace, makeSapling, makeSawDisc, makeShopkeeper, makeYard,
@@ -25,7 +25,7 @@ export function Yard() {
 
   return (
     <group dispose={null}>
-      <mesh geometry={yard} material={solidMaterial} castShadow receiveShadow matrixAutoUpdate={false} />
+      <mesh geometry={yard} material={outdoorMaterial} castShadow receiveShadow matrixAutoUpdate={false} />
       {/* Топор, воткнутый в колоду. */}
       <Follow part={chopBlock}>
         <mesh

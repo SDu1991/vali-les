@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { PLACES } from '../../data/places.ts';
 import { TAU, clamp } from '../core/math.ts';
 import { ModelBuilder, type Paint } from '../models/ModelBuilder.ts';
 import { distanceToPath, groundHeight } from './terrain.ts';
@@ -66,13 +67,18 @@ export const parts: Part[] = [];
 class StructureBuilder {
   private readonly structure: Structure;
 
-  constructor(name: string) {
+  /** base ставит постройку в лес: сдвигает и поворачивает все её детали. */
+  constructor(name: string, private readonly base: { position: THREE.Vector3; turn: THREE.Quaternion } | null = null) {
     this.structure = { name, x: 0, z: 0, radius: 0, parts: [], hitAt: -999 };
   }
 
   private push(geometry: THREE.BufferGeometry, home: THREE.Vector3, turn: THREE.Quaternion, half: THREE.Vector3, options: Options): Part {
     const { name = this.structure.name, matter = 'wood' } = options;
     const thickness = [half.x, half.y, half.z].sort((a, b) => a - b)[1]! * 2;
+    if (this.base) {
+      home.applyQuaternion(this.base.turn).add(this.base.position);
+      turn.premultiply(this.base.turn);
+    }
     const health = options.health ?? (thickness < 0.14 ? 1 : thickness < 0.34 ? 2 : 3) * HARDNESS[matter];
     const part: Part = {
       id: parts.length, name, matter, structure: this.structure, geometry, home, homeTurn: turn, half,
@@ -173,8 +179,11 @@ function worldBounds({ home, homeTurn, half }: Part): THREE.Box3 {
   return box;
 }
 
-const build = (name: string, draw: (b: StructureBuilder) => void): void => {
-  const builder = new StructureBuilder(name);
+const build = (name: string, draw: (b: StructureBuilder) => void, place?: { x: number; z: number; yaw: number }): void => {
+  const builder = new StructureBuilder(name, place && {
+    position: new THREE.Vector3(place.x, groundHeight(place.x, place.z), place.z),
+    turn: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), place.yaw),
+  });
   draw(builder);
   builder.finish();
 };
@@ -408,6 +417,33 @@ for (const a of [2.2, 3.9]) {
 }
 build('Колода', (b) => {
   b.cylinder([0.45, 0.5], 0.6, [-5, 0.3, -3.2], WOOD_DARK, undefined, 28, { health: 4 });
+});
+
+/** Лесные избы: вход смотрит туда, куда указывает yaw из data/places.ts. */
+const ROOFS = [0x94c892, 0xe8897a, 0x86afdb, 0xe2bd85];
+PLACES.filter((place) => place.kind === 'cabin').forEach((place, i) => {
+  build(place.name, (b) => {
+    const rows = 6;
+    b.box([4.6, 0.1, 4], [0, 0.05, 0], WOOD_DARK, undefined, { name: 'Пол', health: 6 });
+    b.wall(0, -2, 4.6, 0, rows);
+    for (const side of [-1, 1]) {
+      b.wall(side * 2.2, 0, 4, 0, rows, true);
+      b.wall(side * 1.42, 2, 1.7, 0, rows - 1);
+    }
+    b.wall(0, 2, 4.6, rows - 1, rows);
+    b.thing([-0.54, 0.06, 2.12], 0.5, (m) => m
+      .box([1.04, 1.95, 0.08], [0.52, 0.98, 0], 0x8cc4a7).box([0.84, 0.08, 0.1], [0.52, 0.45, 0], 0x6fa98b)
+      .ball(0.05, [0.94, 0.95, 0.07], 0xffd98a), { name: 'Дверь', health: 2 });
+    for (const side of [-1, 1]) {
+      b.roof(0, 2.98, side * 1.26, 5.5, 3.1, side * 0.55, ROOFS[i % ROOFS.length]!, 4);
+      b.gable(side * 2.2, 2.6, 0, 0.18, 3.1);
+    }
+    b.box([0.6, 1.2, 0.6], [-1.1, 3.8, -0.6], 0xcc9685, undefined, { name: 'Труба', matter: 'stone' });
+    table(b, 1.1, -1.1, 1.1, 0.7, 0xe0b581);
+    chair(b, 1.1, -0.45, Math.PI);
+    barrel(b, 2.9, 2.2, 0xb98458);
+    crate(b, [-2.8, 0, 1.6], 0.55, 0.3);
+  }, place);
 });
 
 /** Забор: каждый пролёт сам по себе. */

@@ -1,6 +1,8 @@
+import { SHIPYARD } from './neighbours.ts';
+
 /** Постройки в лесу: где стоят и куда повёрнуты. Ось x на восток, z на юг, двор в точке (0, 0). */
 
-export type PlaceKind = 'cabin' | 'tower' | 'stand';
+export type PlaceKind = 'cabin' | 'tower' | 'stand' | 'shipyard';
 
 export interface Place {
   kind: PlaceKind;
@@ -12,6 +14,7 @@ export interface Place {
 }
 
 export const PLACES: Place[] = [
+  { kind: 'shipyard', name: 'Стройка деда Савелия', ...SHIPYARD },
   { kind: 'cabin', name: 'Изба смолокура', x: 108, z: -52, yaw: 2.6 },
   { kind: 'cabin', name: 'Сторожка у дубов', x: -118, z: 66, yaw: 0.9 },
   { kind: 'cabin', name: 'Зимовье', x: 58, z: -232, yaw: -1.2 },
@@ -34,7 +37,7 @@ export const PLACES: Place[] = [
 ];
 
 /** Радиус ровной площадки под постройкой, м. */
-export const PLACE_RADIUS: Record<PlaceKind, number> = { cabin: 6.5, tower: 4.5, stand: 3 };
+export const PLACE_RADIUS: Record<PlaceKind, number> = { cabin: 6.5, tower: 4.5, stand: 3, shipyard: 11 };
 
 /** Не занято ли место постройкой. */
 export const isNearPlace = (x: number, z: number, margin: number): boolean =>

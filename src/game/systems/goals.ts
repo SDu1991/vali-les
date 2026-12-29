@@ -1,6 +1,7 @@
 import { ZONE } from '../../data/zones.ts';
 import { cargoCount } from '../../store/save.ts';
 import { GRANDPA_POSITION } from '../world/terrain.ts';
+import { findNeighbour } from './neighbours.ts';
 import { session } from './session.ts';
 
 /** Подсказка «что делать дальше». Если задано место, над ним висит метка. */
@@ -9,17 +10,21 @@ export interface Goal {
   place?: { name: string; x: number; z: number };
 }
 
+const KUZMICH = findNeighbour('kuzmich');
 const SAWMILL = { name: 'Приёмка', x: 11, z: -7 };
 const SHOP = { name: 'Лавка', x: -11, z: -5.5 };
 
 export function currentGoal(): Goal {
-  const { stats, inventory, axe, saw, gear, money, seenZones, finished } = session.save;
-  if (!stats.trees) return { text: 'Найди дерево, наведись на ствол и руби. Бить можно, удерживая удар.' };
+  const { stats, inventory, axe, saw, gear, money, seenZones, finished, neighbours } = session.save;
+  if (!stats.trees) return { text: 'Найди дерево и руби с той стороны, куда оно должно упасть. Потом обойди и дорубай сзади.' };
   if (!stats.cuts) return { text: 'Распили упавший ствол по оранжевым меткам.' };
   if (!stats.sold) {
     return cargoCount(inventory)
       ? { text: 'Отнеси брёвна на приёмку.', place: SAWMILL }
       : { text: 'Подойди к брёвнам, они соберутся сами.' };
+  }
+  if (!neighbours.kuzmich) {
+    return { text: 'Поговори с Кузьмичом у костра. Он знает толк в валке.', place: { name: 'Кузьмич', x: KUZMICH.x, z: KUZMICH.z } };
   }
   if (!axe && !saw && !gear.wheelbarrow) {
     return money >= 25

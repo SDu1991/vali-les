@@ -5,6 +5,9 @@ import { decimal, euro } from '../format.ts';
 import { useFrameStore, useGameStore } from '../store/gameStore.ts';
 import { colors } from '../theme.ts';
 
+/** Цвет прогноза падения такой же, как у дорожки на земле. */
+const MOODS = { good: colors.moss, bad: '#ff9c8f', plain: colors.leaf };
+
 const RADIUS = 22;
 const LENGTH = 2 * Math.PI * RADIUS;
 
@@ -53,6 +56,9 @@ export function Crosshair() {
               target.hint
             )}
           </Typography>
+          {target.fall && (
+            <Typography sx={{ fontSize: 14, fontWeight: 700, color: MOODS[target.mood] }}>{target.fall}</Typography>
+          )}
         </Box>
       )}
     </Box>

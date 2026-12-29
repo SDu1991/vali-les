@@ -1,7 +1,7 @@
 import { useFrame } from '@react-three/fiber';
 import { useMemo, useRef, type ReactNode } from 'react';
 import { BatchedMesh, CanvasTexture, DoubleSide, Group, Matrix4, Quaternion, SRGBColorSpace, Vector3 } from 'three';
-import { solidMaterial } from '../game/models/materials.ts';
+import { outdoorMaterial } from '../game/models/materials.ts';
 import { debris, rubble, type Debris } from '../game/systems/destruction.ts';
 import { parts, signParts, type Part } from '../game/world/structures.ts';
 import { SIGNS, type SignInfo } from '../game/world/yard.ts';
@@ -42,7 +42,7 @@ export function Structures() {
 function createBatch(): { mesh: BatchedMesh; refresh: () => void } {
   const vertices = parts.reduce((sum, p) => sum + p.geometry.getAttribute('position').count, 0);
   const indices = parts.reduce((sum, p) => sum + p.geometry.index!.count, 0);
-  const mesh = new BatchedMesh(parts.length + SPARE, vertices, indices, solidMaterial);
+  const mesh = new BatchedMesh(parts.length + SPARE, vertices, indices, outdoorMaterial);
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.sortObjects = false;
   mesh.frustumCulled = false;

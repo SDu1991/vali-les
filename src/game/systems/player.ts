@@ -6,6 +6,7 @@ import { sounds } from '../core/audio.ts';
 import { input } from '../core/input.ts';
 import { approach, clamp } from '../core/math.ts';
 import { PLAY_RADIUS, groundHeight, slopeAt, waterDepth, waterLevelAt, zoneAt } from '../world/terrain.ts';
+import { seasonLook } from '../models/materials.ts';
 import { forEachTreeNear } from '../world/forest.ts';
 import { YARD } from '../world/yard.ts';
 import { forEachObstacleNear, standingHeight } from '../world/obstacles.ts';
@@ -79,6 +80,7 @@ export function lookDirection(): Vector3 {
 export function collide(body: { x: number; z: number }, radius: number): boolean {
   let hit = false;
   forEachTreeNear(body.x, body.z, 5, (tree) => {
+    if (tree.state === 'sapling') return;
     const dx = body.x - tree.x;
     const dz = body.z - tree.z;
     const distance = Math.hypot(dx, dz);
@@ -102,7 +104,7 @@ export function collide(body: { x: number; z: number }, radius: number): boolean
       hit = true;
     }
   });
-  if (Math.hypot(body.x, body.z) < 36 && collideWithParts(body, radius)) hit = true;
+  if (collideWithParts(body, radius)) hit = true;
   const r = Math.hypot(body.x, body.z);
   if (r > PLAY_RADIUS) {
     body.x *= PLAY_RADIUS / r;
@@ -235,7 +237,7 @@ function footstep(): void {
   } else {
     const zone = zoneAt(player.x, player.z);
     const stony = slopeAt(player.x, player.z) > 0.7 || (zone === ZONE.rocks && Math.random() < 0.5);
-    const snowy = zone === ZONE.north || player.y > 42;
+    const snowy = zone === ZONE.north || player.y > 42 || seasonLook.uSnow.value > 0.6;
     sounds.step(stony ? 'stone' : snowy ? 'snow' : 'ground', effort);
   }
 }

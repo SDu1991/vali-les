@@ -17,10 +17,27 @@ export interface CuttingTree {
   cut: TrunkCut;
   /** Сколько ещё секунд дрожать после удара. */
   shake: number;
+  /** Подпил: сумма ударов, пока он не готов. Дерево падает в эту сторону. */
+  notchX: number;
+  notchZ: number;
+  /** Подпил готов, направление больше не меняется. */
+  notched: boolean;
+  /** Какая часть ствола подрублена с обратной стороны. */
+  back: number;
+}
+
+/** Цепочка домино: одно дерево валит следующее. */
+export interface Chain {
+  count: number;
+  /** Сколько деревьев ещё падает. */
+  pending: number;
+  /** Цена всех брёвен в цепочке. */
+  value: number;
 }
 
 export interface FallingTree {
   id: number;
+  chain: Chain;
   tree: Tree;
   geometry: BufferGeometry;
   /** На какой высоте ствол отрезан от пня. */
@@ -63,6 +80,7 @@ export interface CutMark {
 
 export interface LyingTrunk {
   id: number;
+  tree: Tree;
   species: number;
   origin: Vector3;
   direction: Vector3;
@@ -90,6 +108,8 @@ export interface LooseItem {
   velocity: Vector3;
   radius: number;
   age: number;
+  /** Сколько секунд плывёт по реке. */
+  afloat?: number;
 }
 
 /** Предмет, который летит в рюкзак, прицеп или на приёмку. */
@@ -111,7 +131,19 @@ export interface FlyingItem {
 export interface Stump {
   tree: Tree;
   geometry: BufferGeometry;
+  /** Одна модель на всю породу: её растягивает размер дерева, и уничтожать её нельзя. */
+  shared: boolean;
+  /** Когда срублено, в сутках от начала игры. */
   cutAt: number;
+}
+
+/** Посаженное дерево, которое ещё растёт. */
+export interface Sapling {
+  tree: Tree;
+  /** Что из него вырастет. */
+  species: number;
+  /** 0 только посажен, 1 взрослое дерево. */
+  growth: number;
 }
 
 /** Костёр, который игрок развёл в лесу. */
@@ -144,10 +176,11 @@ interface WorldStore {
   loose: LooseItem[];
   flying: FlyingItem[];
   stumps: Stump[];
+  saplings: Sapling[];
 }
 
 const emptyWorld = (): WorldStore => ({
-  cutting: [], falling: [], trunks: [], loose: [], flying: [], stumps: [], campfires: [], roasts: [],
+  cutting: [], falling: [], trunks: [], loose: [], flying: [], stumps: [], saplings: [], campfires: [], roasts: [],
 });
 
 export const useWorldStore = create<WorldStore>()(emptyWorld);

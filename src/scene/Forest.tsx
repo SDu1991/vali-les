@@ -16,7 +16,7 @@ import { addShadowCaster, requestShadows } from './shadowPass.ts';
 import { isInView, view } from './view.ts';
 
 /**
- * Больше 4000 деревьев. Рисуем только те, что попали в кадр, и чем дальше дерево, тем оно проще:
+ * Больше 10 000 деревьев. Рисуем только те, что попали в кадр, и чем дальше дерево, тем оно проще:
  * подробное, среднее, простое, а совсем далеко это картинка. Одинаковые деревья рисуются
  * за один вызов видеокарты.
  */
@@ -80,7 +80,8 @@ function createLists({ material, geometries }: Impostors): Lists {
 
   const visible = SPECIES.map((_, species) => {
     const model = TREE_MODELS[species]!;
-    const count = counts[species]!;
+    // Запас: из саженцев могут вырасти деревья другой породы.
+    const count = counts[species]! + 300;
     const flat = geometries[species];
     const lists = [
       new InstanceList(parts(model.near), Math.min(count, 80)),
@@ -97,7 +98,7 @@ function createLists({ material, geometries }: Impostors): Lists {
   });
 
   const shadows = SPECIES.map((_, species) => {
-    const list = new InstanceList(parts(TREE_MODELS[species]!.middle), Math.min(counts[species]!, 260));
+    const list = new InstanceList(parts(TREE_MODELS[species]!.middle), Math.min(counts[species]! + 300, 260));
     list.meshes.forEach((mesh) => (mesh.castShadow = true));
     return list;
   });

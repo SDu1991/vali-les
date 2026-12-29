@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { NeighbourId } from '../data/neighbours.ts';
 import type { VitalId } from '../data/survival.ts';
 import { createNewSave, type SaveData } from './save.ts';
 
@@ -11,7 +12,7 @@ import { createNewSave, type SaveData } from './save.ts';
  */
 
 export type Screen = 'loading' | 'menu' | 'play' | 'dialog';
-export type DialogId = 'shop' | 'journal' | 'map' | 'orders' | 'ending' | 'backpack';
+export type DialogId = 'shop' | 'journal' | 'map' | 'orders' | 'ending' | 'backpack' | 'talk';
 export type ToastKind = 'info' | 'good' | 'warn';
 
 export interface Toast {
@@ -25,6 +26,9 @@ export interface TargetInfo {
   title: string;
   /** Подсказка вместо твёрдости и цены. */
   hint: string | null;
+  /** Куда упадёт дерево и хорошо ли это. */
+  fall: string | null;
+  mood: 'good' | 'bad' | 'plain';
   hardness: number | null;
   price: number | null;
 }
@@ -42,6 +46,9 @@ export interface HudState {
   /** Груз тачки, кг. null, если игрок её не держит. */
   cartWeight: number | null;
   hasSaw: boolean;
+  season: string;
+  /** Взятая просьба соседа или пустая строка. */
+  quest: string;
   canFix: boolean;
 }
 
@@ -65,6 +72,8 @@ interface GameStore {
   quality: number;
   hud: HudState;
   goal: string;
+  /** С кем из соседей идёт разговор. */
+  talk: NeighbourId | null;
   target: TargetInfo | null;
   /** Подпись кнопки действия или null, если рядом ничего нет. */
   action: string | null;
@@ -88,9 +97,10 @@ export const useGameStore = create<GameStore>()(() => ({
   quality: 0,
   hud: {
     money: 0, isSaw: false, toolLevel: 1, toolLabel: '100%', weight: 0, capacity: 42,
-    zone: '', riding: false, cartWeight: null, hasSaw: false, canFix: false,
+    zone: '', riding: false, cartWeight: null, hasSaw: false, season: '', quest: '', canFix: false,
   },
   goal: '',
+  talk: null,
   target: null,
   action: null,
   toasts: [],

@@ -3,8 +3,9 @@ import { useMemo, useRef } from 'react';
 import { Color, ConeGeometry, Matrix4, Quaternion, Vector3, type BufferGeometry } from 'three';
 import { ZONE, ZONES } from '../data/zones.ts';
 import { TAU, randomRange } from '../game/core/math.ts';
+import { wasteAt, wasteland } from '../game/world/plots.ts';
 import { ModelBuilder, UP, transform } from '../game/models/ModelBuilder.ts';
-import { solidMaterial } from '../game/models/materials.ts';
+import { outdoorMaterial } from '../game/models/materials.ts';
 import { PLAY_RADIUS, distanceToPath, groundHeight, slopeAt, waterLevelAt, zoneAt } from '../game/world/terrain.ts';
 import { InstanceList } from './instances.ts';
 import { isInView, view } from './view.ts';
@@ -55,10 +56,12 @@ const position = new Vector3();
 const rotation = new Quaternion();
 const scale = new Vector3();
 const color = new Color();
+/** Сухая трава вырубки. */
+const dry = new Color(0xb39a6a);
 
 export function Grass() {
   const list = useMemo(() => {
-    const result = new InstanceList([[makeTuft(), solidMaterial]], COUNT, true);
+    const result = new InstanceList([[makeTuft(), outdoorMaterial]], COUNT, true);
     result.meshes[0]!.receiveShadow = true;
     result.meshes[0]!.renderOrder = 3;
     return result;
@@ -73,31 +76,36 @@ export function Grass() {
   );
   const matrices = useMemo(() => new Float32Array(COUNT * 16), []);
   const colors = useMemo(() => new Float32Array(COUNT * 3), []);
-  const last = useRef({ stamp: -1, x: Infinity, z: Infinity });
+  const last = useRef({ stamp: -1, x: Infinity, z: Infinity, waste: 0 });
 
   /** Переносит пучок на целое число площадок, чтобы он оказался рядом с игроком. */
   const settle = (tuft: Tuft, i: number): void => {
     const x = tuft.x + AREA * Math.round((view.x - tuft.x) / AREA);
     const z = tuft.z + AREA * Math.round((view.z - tuft.z) / AREA);
-    if (x === tuft.x && z === tuft.z && last.current.x !== Infinity) return;
+    if (x === tuft.x && z === tuft.z && last.current.x !== Infinity && last.current.waste === wasteland.version) return;
     tuft.x = x;
     tuft.z = z;
     tuft.y = groundHeight(x, z);
     const zone = zoneAt(x, z);
     const r = Math.hypot(x, z);
+    const waste = wasteAt(x, z);
     tuft.grows =
       r > 19 && r < PLAY_RADIUS && tuft.y > waterLevelAt(x, z) && slopeAt(x, z) < 0.75 && tuft.y < 40 && distanceToPath(x, z) > 2.2 &&
-      (zone !== ZONE.north || i % 4 === 0) && (zone !== ZONE.rocks || i % 3 === 0);
+      (zone !== ZONE.north || i % 4 === 0) && (zone !== ZONE.rocks || i % 3 === 0) &&
+      // На пустоши остаётся один пучок из десяти.
+      waste < 0.15 + (i % 10) * 0.085;
     position.set(x, tuft.y, z);
     rotation.setFromAxisAngle(UP, tuft.angle);
     matrix.compose(position, rotation, scale.setScalar(tuft.size)).toArray(matrices, i * 16);
-    color.copy(zoneColors[zone]!).multiplyScalar(0.94 + tuft.size * 0.1).toArray(colors, i * 3);
+    color.copy(zoneColors[zone]!).multiplyScalar(0.94 + tuft.size * 0.1).lerp(dry, waste * 0.8).toArray(colors, i * 3);
   };
 
   useFrame(() => {
-    if (last.current.stamp === view.stamp) return;
-    if (Math.hypot(view.x - last.current.x, view.z - last.current.z) > 4) {
+    const changed = last.current.waste !== wasteland.version;
+    if (last.current.stamp === view.stamp && !changed) return;
+    if (changed || Math.hypot(view.x - last.current.x, view.z - last.current.z) > 4) {
       tufts.forEach(settle);
+      last.current.waste = wasteland.version;
       last.current.x = view.x;
       last.current.z = view.z;
     }

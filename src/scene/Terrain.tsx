@@ -1,11 +1,13 @@
 import { useFrame } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
 import {
-  Box3, BufferAttribute, BufferGeometry, CanvasTexture, Group, MeshLambertMaterial, SRGBColorSpace, Sphere, Vector3,
+  Box3, BufferAttribute, BufferGeometry, CanvasTexture, DataTexture, Group, LinearFilter, MeshLambertMaterial, RedFormat,
+  SRGBColorSpace, Sphere, Vector3,
 } from 'three';
 import { withSoftLook } from '../game/models/materials.ts';
 import { daylight } from '../game/systems/daylight.ts';
 import { groundMap } from '../game/world/groundMap.ts';
+import { PLOTS, PLOTS_WIDTH, shown, wasteland } from '../game/world/plots.ts';
 import { CELL_SIZE, GRID_CELLS, WORLD_HALF, heights } from '../game/world/terrain.ts';
 
 /** Земля разрезана на плитки: то, что за спиной и за туманом, не рисуется. */
@@ -61,6 +63,19 @@ function createGroundTiles(): BufferGeometry[] {
 }
 const corner = new Vector3();
 
+/** Крошечная картинка «где пустошь»: один пиксель на участок леса, видеокарта сама сглаживает границы. */
+const wasteMap = new DataTexture(new Uint8Array(PLOTS * PLOTS), PLOTS, PLOTS, RedFormat);
+wasteMap.magFilter = wasteMap.minFilter = LinearFilter;
+let paintedWaste = -1;
+
+function paintWaste(): void {
+  if (paintedWaste === wasteland.version) return;
+  paintedWaste = wasteland.version;
+  const pixels = wasteMap.image.data as Uint8Array;
+  for (let i = 0; i < shown.length; i++) pixels[i] = Math.round(shown[i]! * 255);
+  wasteMap.needsUpdate = true;
+}
+
 function createGroundMaterial(): MeshLambertMaterial {
   const map = new CanvasTexture(groundMap);
   map.colorSpace = SRGBColorSpace;
@@ -70,6 +85,7 @@ function createGroundMaterial(): MeshLambertMaterial {
   // Добавляем плавные пятна вблизи: сама картинка земли довольно грубая.
   material.onBeforeCompile = (shader, renderer) => {
     softLook.call(material, shader, renderer);
+    shader.uniforms.uWaste = { value: wasteMap };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vGround;\nvarying float vUp;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGround = position;\nvUp = normal.y;')
@@ -81,6 +97,7 @@ function createGroundMaterial(): MeshLambertMaterial {
         `#include <common>
         varying vec3 vGround;
         varying float vUp;
+        uniform sampler2D uWaste;
         float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float softNoise(vec2 p) {
           vec2 i = floor(p);
@@ -99,6 +116,16 @@ function createGroundMaterial(): MeshLambertMaterial {
         float soil = smoothstep(0.5, 0.78, patches + (litter - 0.5) * 0.35);
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.84, 0.74, 0.62), soil * 0.55);
         diffuseColor.rgb *= 0.88 + litter * 0.2;
+        // Осенью земля рыжеет от листвы.
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.36, 0.13) * (0.7 + litter * 0.7), uAutumn * smoothstep(0.35, 0.75, patches) * 0.5);
+        // Вырубка: голая сухая земля в трещинах и щепках.
+        float waste = texture2D(uWaste, (vGround.xz + ${WORLD_HALF}.0) / ${PLOTS_WIDTH}.0).r;
+        waste = smoothstep(0.25, 0.75, waste + (patches - 0.5) * 0.5);
+        if (waste > 0.0) {
+          float crack = smoothstep(0.05, 0.0, abs(softNoise(vGround.xz * 1.1 + 40.0) - 0.5)) * 0.35;
+          vec3 bare = mix(vec3(0.42, 0.29, 0.17), vec3(0.6, 0.45, 0.28), litter) * (1.0 - crack);
+          diffuseColor.rgb = mix(diffuseColor.rgb, bare, waste * 0.92);
+        }
         float relief = litter * 0.05 + patches * 0.05;
         // На крутом склоне земля не держится: там голый камень слоями.
         float rock = smoothstep(0.83, 0.68, vUp + (patches - 0.5) * 0.14);
@@ -114,7 +141,9 @@ function createGroundMaterial(): MeshLambertMaterial {
         }
         // Снег на вершинах лежит там, где не круто.
         float snow = smoothstep(34.0, 44.0, vGround.y + (patches - 0.5) * 12.0) * smoothstep(0.6, 0.76, vUp);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.91, 0.96), snow);`,
+        // Зимой снег ложится везде и сначала собирается пятнами.
+        snow = max(snow, smoothstep(0.35, 0.75, uSnow * 1.25 + (patches - 0.5) * 0.5) * smoothstep(0.5, 0.74, vUp) * step(0.02, uSnow));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.91, 0.96) * (0.93 + litter * 0.1), snow);`,
       )
       .replace(
         '#include <normal_fragment_maps>',
@@ -137,6 +166,7 @@ export function Terrain() {
   const group = useRef<Group>(null!);
   const material = useMemo(createGroundMaterial, []);
   useFrame(({ camera }) => {
+    paintWaste();
     group.current.children.forEach((mesh, i) => {
       const { center, radius } = tiles[i]!.boundingSphere!;
       const distance = Math.hypot(center.x - camera.position.x, center.z - camera.position.z) - radius;

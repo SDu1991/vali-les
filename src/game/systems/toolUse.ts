@@ -11,6 +11,9 @@ import { carve, createTrunkCut } from '../models/trunkCut.ts';
 import { touchForest } from '../world/forest.ts';
 import { STAMINA } from '../../data/survival.ts';
 import { findTarget, type Target } from './aim.ts';
+import { currentSeason } from './calendar.ts';
+import { BACK_CUT, NOTCH_READY, fallDirection, isPlayerInPath } from './fellPlan.ts';
+import { noteDeed } from './neighbours.ts';
 import { buckTrunk, fellTree } from './felling.ts';
 import { damagePart } from './destruction.ts';
 import { areHandsBusy, startGesture } from './gestures.ts';
@@ -169,7 +172,7 @@ function strike(target: Target, power: number, isSaw: boolean): void {
     return;
   }
   const species = SPECIES[target.species]!;
-  const depth = (power * effectiveness(target.species)) / species.hardness;
+  const depth = (power * effectiveness(target.species)) / (species.hardness * currentSeason().hardness);
   if (target.kind === 'tree') strikeTree(target, depth, isSaw);
   else strikeMark(target, depth, isSaw);
 }
@@ -178,11 +181,14 @@ function strikeTree(target: Target & { kind: 'tree' }, depth: number, isSaw: boo
   const { tree, angle, height } = target;
   const cutting = startCutting(tree);
   const previous = cutting.cut.progress;
-  carve(tree, cutting.cut, height, angle, depth, isSaw);
-  if (!isSaw) cutting.shake = 0.25;
-
   const dx = Math.cos(angle);
   const dz = Math.sin(angle);
+  const notch = fallDirection(cutting);
+  const fromBehind = cutting.notched && dx * notch.x + dz * notch.z < -0.45;
+  // Пропил сзади идёт легче: ствол уже держится на честном слове.
+  carve(tree, cutting.cut, height, angle, depth * (fromBehind ? 1.4 : 1), isSaw);
+  if (!isSaw) cutting.shake = 0.25;
+  aimFall(cutting, dx, dz, fromBehind, cutting.cut.progress - previous);
   const edge = tree.radius * 0.95;
   chips(tree.x + dx * edge, tree.y + cutting.cut.cutHeight, tree.z + dz * edge, dx, dz, tree.species, isSaw);
   if (!isSaw && Math.random() < 0.6) {
@@ -201,7 +207,13 @@ function strikeTree(target: Target & { kind: 'tree' }, depth: number, isSaw: boo
     }
   }
   if (cutting.cut.progress >= 1) {
-    const { x, z } = awayFromPlayer(tree.x, tree.z);
+    const clean = cutting.back >= BACK_CUT;
+    const { x, z } = turned(fallDirection(cutting), clean ? 0.03 : 0.2);
+    if (clean) {
+      session.save.skill.clean++;
+      noteDeed('clean', 1);
+    }
+    if (isPlayerInPath(tree, x, z)) showToast('Падает на тебя! В СТОРОНУ!', 'warn');
     fellTree(tree, x, z);
   }
 }
@@ -220,16 +232,33 @@ function strikeMark(target: Target & { kind: 'mark' }, depth: number, isSaw: boo
 export function startCutting(tree: CuttingTree['tree']): CuttingTree {
   const existing = world().cutting.find((c) => c.tree === tree);
   if (existing) return existing;
-  const cutting: CuttingTree = { tree, cut: createTrunkCut(tree), shake: 0 };
+  const cutting: CuttingTree = {
+    tree, cut: createTrunkCut(tree), shake: 0, notchX: 0, notchZ: 0, notched: false, back: 0,
+  };
   tree.state = 'cutting';
   touchForest();
   addItem('cutting', cutting);
   return cutting;
 }
 
-/** Дерево падает от игрока, с небольшой случайностью. */
-function awayFromPlayer(x: number, z: number): { x: number; z: number } {
-  const angle = Math.atan2(z - player.z, x - player.x) + randomRange(-0.12, 0.12);
+/** Запоминает, с какой стороны рубят. Первые удары это подпил: в ту сторону дерево и упадёт. */
+function aimFall(cutting: CuttingTree, dx: number, dz: number, fromBehind: boolean, gained: number): void {
+  if (cutting.notched) {
+    if (fromBehind) cutting.back += gained;
+    return;
+  }
+  const weight = Math.max(gained, 0.01);
+  cutting.notchX += dx * weight;
+  cutting.notchZ += dz * weight;
+  if (cutting.cut.progress < NOTCH_READY) return;
+  cutting.notched = true;
+  sounds.creak({ x: cutting.tree.x, y: cutting.tree.y + 2, z: cutting.tree.z });
+  if (session.save.skill.clean < 4) showToast('Подпил готов! Дерево упадёт в эту сторону. Обойди и дорубай сзади', 'good');
+}
+
+/** Небольшая случайность: чем чище работа, тем точнее падение. */
+function turned({ x, z }: { x: number; z: number }, spread: number): { x: number; z: number } {
+  const angle = Math.atan2(z, x) + randomRange(-spread, spread);
   return { x: Math.cos(angle), z: Math.sin(angle) };
 }
 

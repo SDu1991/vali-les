@@ -4,6 +4,7 @@ import { BufferAttribute, CanvasTexture, PointsMaterial } from 'three';
 import { ZONE } from '../data/zones.ts';
 import { clock } from '../game/core/clock.ts';
 import { daylight } from '../game/systems/daylight.ts';
+import { currentSeason } from '../game/systems/calendar.ts';
 import { currentZone } from '../game/systems/zones.ts';
 import { useGameStore } from '../store/gameStore.ts';
 
@@ -21,6 +22,14 @@ const AIR = [
   { color: 0xffffff, size: 0.06, opacity: 0.6, fall: 0.04, drift: 0.35 },
   { color: 0xc9f08a, size: 0.07, opacity: 0.6, fall: -0.04, drift: 0.2 },
 ];
+
+/** Зимой снег идёт везде, осенью с деревьев летят листья. Там, где и так снежно или болото, всё по-старому. */
+function airOf(zone: number): number {
+  const { id } = currentSeason();
+  if (id === 'winter') return ZONE.north;
+  const bare = zone === ZONE.north || zone === ZONE.mountains || zone === ZONE.swamp;
+  return id === 'autumn' && !bare ? ZONE.oaks : zone;
+}
 
 const COUNT = 420;
 const WIDTH = 40;
@@ -56,7 +65,7 @@ export function Weather() {
     const { screen } = useGameStore.getState();
     if (screen === 'dialog') return;
     const dt = Math.min(delta, 0.05);
-    const zone = screen === 'menu' ? 0 : currentZone.index;
+    const zone = airOf(screen === 'menu' ? 0 : currentZone.index);
     const air = AIR[shown.current]!;
 
     // При смене леса старая погода гаснет, и только потом появляется новая.

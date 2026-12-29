@@ -1,3 +1,4 @@
+import { NEIGHBOURS, SHIPYARD } from '../../data/neighbours.ts';
 import { SP, SPECIES } from '../../data/species.ts';
 import { isNearPlace } from '../../data/places.ts';
 import { ZONE, ZONES } from '../../data/zones.ts';
@@ -144,6 +145,15 @@ for (const log of oldLogs) {
   }
 }
 for (const { x, y, z, radius, height } of oldStumps) addObstacle({ x, z, radius: radius * 1.05, top: y + height });
+
+// Соседи и стройка ковчега.
+for (const { x, z } of NEIGHBOURS) addObstacle({ x, z, radius: 0.42, top: groundHeight(x, z) + 1.9 });
+for (let i = -2; i <= 2; i++) {
+  addObstacle({
+    x: SHIPYARD.x + Math.sin(SHIPYARD.yaw) * i * 2.7, z: SHIPYARD.z + Math.cos(SHIPYARD.yaw) * i * 2.7,
+    radius: i ? 2.1 : 2.6, top: groundHeight(SHIPYARD.x, SHIPYARD.z) + 3.4,
+  });
+}
 
 export function forEachObstacleNear(x: number, z: number, visit: (obstacle: Obstacle) => void): void {
   for (let i = -1; i <= 1; i++) {

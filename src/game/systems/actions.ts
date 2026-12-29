@@ -18,6 +18,8 @@ import {
   takeRoast,
 } from './survival.ts';
 
+import { nearestNeighbour, talkTo } from './neighbours.ts';
+import { nearestStump, plantSapling } from './woods.ts';
 import { cart, cartFreeSpace, hasCart, releaseCart, takeCart } from './wheelbarrow.ts';
 
 /** Действие, доступное по клавише E или большой кнопке на экране. */
@@ -72,6 +74,17 @@ function walkingActions(): Action[] {
   if (price > 0) near(YARD.fuel.x, YARD.fuel.z + 1.5, 4, `Заправиться: ${euro(price)}`, refill);
   if (daylight.night > 0.3) {
     near(YARD.cabin.x, YARD.cabin.z, 4.8, 'Поспать до утра', sleep);
+  }
+  const friend = nearestNeighbour();
+  if (friend) {
+    const { id, name } = friend.neighbour;
+    actions.push({ label: `Поговорить: ${name}`, distance: friend.distance - 1.5, run: () => talkTo(id, () => openDialog('talk')) });
+  }
+  const stump = !cart.held && countOf('sapling') ? nearestStump() : null;
+  if (stump) {
+    actions.push({
+      label: `Посадить саженец (${countOf('sapling')})`, distance: stump.distance, run: () => plantSapling(stump.stump),
+    });
   }
   fireActions(actions);
   // Руки заняты ручками: ягоды подождут.

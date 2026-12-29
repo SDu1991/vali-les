@@ -18,6 +18,7 @@ import { player } from './player.ts';
 import { isTrailerAtSawmill, parkQuad, quad, trailerCapacity } from './quad.ts';
 import { commit, currentSaw, currentTool, session } from './session.ts';
 import { refreshHands } from './toolUse.ts';
+import { priceFactor } from './woods.ts';
 import { cart, isCartAtSawmill, parkCart } from './wheelbarrow.ts';
 
 /** Деньги: продажа, заказы, покупки и заправка. */
@@ -28,8 +29,9 @@ export const sawmill = { spin: 0 };
 /** Стоимость всего, что можно продать прямо сейчас. */
 export function saleValue(): number {
   const { inventory, trailer, barrow, pocketFinds } = session.save;
+  const factor = priceFactor();
   const cargoValue = (cargo: Cargo): number =>
-    Object.values(cargo).reduce((sum, stack) => sum + Math.round(stack.price), 0);
+    Object.values(cargo).reduce((sum, stack) => sum + Math.round(stack.price * factor), 0);
   return (
     cargoValue(inventory) +
     (isTrailerAtSawmill() ? cargoValue(trailer) : 0) +

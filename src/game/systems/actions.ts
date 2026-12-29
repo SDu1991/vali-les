@@ -67,7 +67,7 @@ function walkingActions(): Action[] {
   const price = refillPrice();
   if (price > 0) near(YARD.fuel.x, YARD.fuel.z + 1.5, 4, `Заправиться: ${euro(price)}`, refill);
   if (daylight.night > 0.3) {
-    near(YARD.cabin.x + 4, YARD.cabin.z + 1, 2.8, 'Поспать до утра', sleep);
+    near(YARD.cabin.x, YARD.cabin.z, 4.8, 'Поспать до утра', sleep);
   }
   fireActions(actions);
   wildActions(actions);

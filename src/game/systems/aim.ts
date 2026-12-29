@@ -1,14 +1,17 @@
 import { clamp } from '../core/math.ts';
+import type { Part } from '../world/structures.ts';
 import { forEachTreeNear, type Tree } from '../world/forest.ts';
 import { world, type CutMark, type LyingTrunk } from '../../store/worldStore.ts';
 import { animals, type Animal } from './animals.ts';
+import { aimAtPart } from './destruction.ts';
 import { eyePosition, lookDirection } from './player.ts';
 
 /** На что смотрит лесоруб: стоящее дерево, зверь или место распила на лежащем стволе. */
 export type Target =
   | { kind: 'tree'; species: number; tree: Tree; height: number; angle: number }
   | { kind: 'mark'; species: number; trunk: LyingTrunk; mark: CutMark }
-  | { kind: 'animal'; animal: Animal };
+  | { kind: 'animal'; animal: Animal }
+  | { kind: 'part'; part: Part };
 
 export function findTarget(isSaw: boolean): Target | null {
   const eye = eyePosition();
@@ -100,5 +103,9 @@ export function findTarget(isSaw: boolean): Target | null {
       best = { kind: 'mark', species: trunk.species, trunk, mark: nearest };
     }
   }
+
+  // Постройки и мебель: их выбираем, если ничего важнее ближе нет.
+  const aimed = aimAtPart(eye, dir, reach);
+  if (aimed && aimed.distance < bestDistance) return { kind: 'part', part: aimed.part };
   return best;
 }

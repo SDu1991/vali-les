@@ -1,6 +1,6 @@
 import { useFrame } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
-import { CanvasTexture, DoubleSide, Mesh, SRGBColorSpace } from 'three';
+import { Mesh } from 'three';
 import { clock } from '../game/core/clock.ts';
 import { solidMaterial } from '../game/models/materials.ts';
 import { makeAxe } from '../game/models/toolModels.ts';
@@ -10,9 +10,11 @@ import {
 import { sawmill } from '../game/systems/economy.ts';
 import { player } from '../game/systems/player.ts';
 import { grandpaTree } from '../game/world/forest.ts';
-import { SIGNS, YARD, type SignInfo } from '../game/world/yard.ts';
+import { chopBlock, sawTable } from '../game/world/structures.ts';
+import { YARD } from '../game/world/yard.ts';
 import { useGameStore } from '../store/gameStore.ts';
 import { useWorldStore } from '../store/worldStore.ts';
+import { Follow, Structures } from './Structures.tsx';
 
 /** Двор: лавка, приёмка, костёр, вывески и Дед-Дуб вдалеке. */
 export function Yard() {
@@ -23,19 +25,19 @@ export function Yard() {
 
   return (
     <group dispose={null}>
-      {yard.map((geometry, i) => (
-        <mesh key={i} geometry={geometry} material={solidMaterial} castShadow receiveShadow matrixAutoUpdate={false} />
-      ))}
+      <mesh geometry={yard} material={solidMaterial} castShadow receiveShadow matrixAutoUpdate={false} />
       {/* Топор, воткнутый в колоду. */}
-      <mesh
-        geometry={oldAxe} material={solidMaterial} castShadow
-        position={[-4.65, 1.38, -3.2]} rotation={[0, 0, 2.45]} scale={1.15}
-      />
-      {SIGNS.map((sign) => (
-        <Sign key={sign.text} {...sign} />
-      ))}
+      <Follow part={chopBlock}>
+        <mesh
+          geometry={oldAxe} material={solidMaterial} castShadow
+          position={[0.35, 1.08, 0]} rotation={[0, 0, 2.45]} scale={1.15}
+        />
+      </Follow>
+      <Structures />
       <Shopkeeper />
-      <SawDisc />
+      <Follow part={sawTable}>
+        <SawDisc />
+      </Follow>
       <StandingGrandpaFace />
       {finished && (
         <mesh
@@ -44,59 +46,6 @@ export function Yard() {
         />
       )}
     </group>
-  );
-}
-
-function drawSign({ text, subtitle, width, height, background, color }: SignInfo): CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = Math.round((512 * height) / width);
-  const context = canvas.getContext('2d')!;
-  const ink = color ?? '#4a5f55';
-  // Табличка со скруглёнными углами.
-  const corner = Math.min(44, canvas.height * 0.24);
-  context.beginPath();
-  context.roundRect(2, 2, canvas.width - 4, canvas.height - 4, corner);
-  context.fillStyle = background ?? '#fffaf0';
-  context.fill();
-  context.beginPath();
-  context.roundRect(14, 14, canvas.width - 28, canvas.height - 28, corner * 0.72);
-  context.strokeStyle = ink;
-  context.lineWidth = 7;
-  context.stroke();
-  context.fillStyle = ink;
-  context.textAlign = 'center';
-  context.textBaseline = 'middle';
-
-  /** Уменьшает шрифт, пока строка не влезет в табличку. */
-  const write = (line: string, y: number, maxSize: number, font: string): void => {
-    let size = maxSize;
-    do {
-      size -= 3;
-      context.font = `${size}px ${font}`;
-    } while (context.measureText(line).width > 440);
-    context.fillText(line, canvas.width / 2, y);
-  };
-  const titleY = canvas.height * (subtitle ? 0.4 : 0.53);
-  write(text, titleY, Math.min(110, canvas.height * 0.55), '"Russo One", sans-serif');
-  if (subtitle) write(subtitle, canvas.height * 0.74, 54, '"Rubik Variable", sans-serif');
-
-  const texture = new CanvasTexture(canvas);
-  texture.colorSpace = SRGBColorSpace;
-  texture.anisotropy = 4;
-  return texture;
-}
-
-function Sign(props: SignInfo) {
-  const texture = useMemo(() => drawSign(props), [props.text]);
-  return (
-    <mesh position={props.position} rotation-y={props.rotationY ?? 0}>
-      <planeGeometry args={[props.width, props.height]} />
-      <meshLambertMaterial
-        map={texture} side={DoubleSide} alphaTest={0.5}
-        emissive={0xffffff} emissiveMap={texture} emissiveIntensity={0.25}
-      />
-    </mesh>
   );
 }
 
@@ -119,8 +68,7 @@ function SawDisc() {
     sawmill.spin = Math.max(0, sawmill.spin - delta);
     ref.current.rotation.z -= delta * (sawmill.spin > 0 ? 22 : 1.2);
   });
-  const { x, z } = YARD.sawmill;
-  return <mesh ref={ref} geometry={geometry} material={solidMaterial} position={[x + 0.6, 1.35, z]} castShadow />;
+  return <mesh ref={ref} geometry={geometry} material={solidMaterial} position={[0.6, 0.4, 0]} castShadow />;
 }
 
 /** Дед смотрит в сторону двора. */

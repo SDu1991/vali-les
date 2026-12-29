@@ -8,6 +8,7 @@ import { grandpaTree, regrowForest } from '../world/forest.ts';
 import { returnAnimalsHome, updateAnimals } from './animals.ts';
 import { updateAmbience } from './ambience.ts';
 import { updateDaylight } from './daylight.ts';
+import { rebuildAll, updateDestruction } from './destruction.ts';
 import { fillOrders } from './economy.ts';
 import { updateFires } from './fires.ts';
 import { updateFalling, updateRegrowth } from './felling.ts';
@@ -77,6 +78,7 @@ export function updateGame(dt: number): void {
       commit();
     }
   }
+  updateDestruction(dt);
   updateFires(dt);
   updateAmbience(dt, playing);
   updateCuttingTrees(dt);
@@ -148,6 +150,7 @@ export function restart(): void {
   resetPlayer();
   returnAnimalsHome();
   resetSurvival();
+  rebuildAll();
   quad.riding = false;
   currentZone.index = 0;
   hands.target = null;

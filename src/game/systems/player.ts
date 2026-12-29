@@ -7,9 +7,10 @@ import { input } from '../core/input.ts';
 import { approach, clamp } from '../core/math.ts';
 import { PLAY_RADIUS, WATER_LEVEL, groundHeight, zoneAt } from '../world/terrain.ts';
 import { forEachTreeNear } from '../world/forest.ts';
+import { YARD } from '../world/yard.ts';
 import { forEachObstacleNear, standingHeight } from '../world/obstacles.ts';
-import { YARD_BOXES } from '../world/yard.ts';
 import { SP } from '../../data/species.ts';
+import { collideWithParts } from './destruction.ts';
 import { burst } from './particles.ts';
 import { quad } from './quad.ts';
 import { session } from './session.ts';
@@ -92,19 +93,7 @@ export function collide(body: { x: number; z: number }, radius: number): boolean
       hit = true;
     }
   });
-  for (const box of YARD_BOXES) {
-    const left = body.x - (box.minX - radius);
-    const right = box.maxX + radius - body.x;
-    const back = body.z - (box.minZ - radius);
-    const front = box.maxZ + radius - body.z;
-    const nearest = Math.min(left, right, back, front);
-    if (nearest <= 0) continue;
-    if (nearest === left) body.x = box.minX - radius;
-    else if (nearest === right) body.x = box.maxX + radius;
-    else if (nearest === back) body.z = box.minZ - radius;
-    else body.z = box.maxZ + radius;
-    hit = true;
-  }
+  if (Math.hypot(body.x, body.z) < 36 && collideWithParts(body, radius)) hit = true;
   const r = Math.hypot(body.x, body.z);
   if (r > PLAY_RADIUS) {
     body.x *= PLAY_RADIUS / r;
@@ -207,12 +196,15 @@ function avoidQuad(): void {
   }
 }
 
+/** В избе под ногами доски. */
+const isOnFloor = (): boolean => Math.abs(player.x - YARD.cabin.x) < 2.6 && Math.abs(player.z - YARD.cabin.z) < 2.2;
+
 function footstep(): void {
   const effort = Math.min(1, player.speed / 9);
   if (groundHeight(player.x, player.z) < WATER_LEVEL) {
     sounds.step('water', effort);
     burst(player.x, WATER_LEVEL + 0.05, player.z, { count: 5, color: 0xcfe6e2, speed: 1.5, life: 0.5 });
-  } else if (player.y > groundHeight(player.x, player.z) + 0.2) {
+  } else if (player.y > groundHeight(player.x, player.z) + 0.2 || isOnFloor()) {
     sounds.step('wood', effort); // Идём по бревну или камню.
   } else {
     sounds.step(zoneAt(player.x, player.z) === ZONE.north ? 'snow' : 'ground', effort);

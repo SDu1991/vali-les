@@ -7,6 +7,7 @@ import { approach, clamp } from '../core/math.ts';
 import { WATER_LEVEL, groundHeight, zoneAt } from '../world/terrain.ts';
 import { YARD } from '../world/yard.ts';
 import { burst } from './particles.ts';
+import { ram } from './destruction.ts';
 import { addShake, collide, moveIntent, player } from './player.ts';
 import { commit, session } from './session.ts';
 
@@ -113,6 +114,14 @@ export function updateDriving(dt: number): void {
   player.yaw += turn;
   quad.x -= Math.sin(quad.yaw) * quad.speed * dt;
   quad.z -= Math.cos(quad.yaw) * quad.speed * dt;
+  if (Math.abs(quad.speed) > 7 && Math.hypot(quad.x, quad.z) < 40) {
+    // На скорости квадроцикл проламывает забор и мебель, но теряет ход.
+    const broken = ram(quad.x, quad.z, 1.15, Math.abs(quad.speed));
+    if (broken) {
+      quad.speed *= 0.86 ** Math.min(4, broken);
+      addShake(0.35);
+    }
+  }
   if (collide(quad, 0.85)) {
     if (Math.abs(quad.speed) > 6) {
       sounds.bonk();

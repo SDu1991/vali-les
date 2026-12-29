@@ -17,6 +17,7 @@ import { WATER_LEVEL, groundHeight } from '../world/terrain.ts';
 import { forEachTreeNear, touchForest, type Tree } from '../world/forest.ts';
 import { scareAnimals } from './animals.ts';
 import { hurtPlayer } from './survival.ts';
+import { crushAlong } from './destruction.ts';
 import { dropAcorn, dropFind, dropLog } from './logs.ts';
 import { burst } from './particles.ts';
 import { addShake, player } from './player.ts';
@@ -132,6 +133,7 @@ function land(fall: FallingTree): void {
 
   knockNeighbours(fall);
   hitPlayer(fall);
+  crushAlong(tree.x, tree.z, dx, dz, tree.height * 0.9, tree.radius);
   removeItem('falling', fall);
   fall.geometry.dispose();
   layTrunk(fall);

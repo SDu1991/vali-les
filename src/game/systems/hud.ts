@@ -6,6 +6,7 @@ import {
 } from '../../store/gameStore.ts';
 import { cargoWeight } from '../../store/save.ts';
 import { world } from '../../store/worldStore.ts';
+import { damageShare } from '../world/structures.ts';
 import { findAction, type Action } from './actions.ts';
 import { currentGoal, type Goal } from './goals.ts';
 import { quad } from './quad.ts';
@@ -32,6 +33,7 @@ function targetProgress(): number {
   const { target } = hands;
   if (!target) return 0;
   if (target.kind === 'mark') return target.mark.progress;
+  if (target.kind === 'part') return damageShare(target.part);
   if (target.kind === 'animal') return 1 - target.animal.health / target.animal.kind.health!;
   return world().cutting.find((c) => c.tree === target.tree)?.cut.progress ?? 0;
 }
@@ -90,6 +92,9 @@ function readTarget(): TargetInfo | null {
   if (target.kind === 'animal') {
     const { name, temper } = target.animal.kind;
     return { title: name, hint: temper ? 'бей и отступай от броска' : 'добыча', hardness: null, price: null };
+  }
+  if (target.kind === 'part') {
+    return { title: target.part.name, hint: 'можно сломать', hardness: null, price: null };
   }
   const { name, hardness, logPrice } = SPECIES[target.species]!;
   return target.kind === 'mark'

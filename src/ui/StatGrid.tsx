@@ -18,6 +18,7 @@ export function StatGrid({ save }: { save: SaveData }) {
     ['Пород в журнале', `${Object.keys(felled).length} из ${SPECIES.length}`],
     ['Встречено зверей', `${Object.keys(seenAnimals).length} из ${ANIMALS.length}`],
     ['Добыто зверей', Object.values(save.hunted).reduce((sum, n) => sum + n, 0)],
+    ['Сломано вещей', save.broken],
     ['Находок', `${Object.keys(finds).length} из ${FINDS.length}`],
   ];
   return (

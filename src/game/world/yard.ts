@@ -2,7 +2,7 @@ import { ZONE, ZONES } from '../../data/zones.ts';
 import { SPECIES } from '../../data/species.ts';
 import { PATHS, groundHeight } from './terrain.ts';
 
-/** Где что стоит во дворе. Модель двора собирается в game/models/yardModel.ts. */
+/** Где что стоит во дворе. Постройки собираются в game/world/structures.ts. */
 export const YARD = {
   shop: { x: -11, z: -10 },
   sawmill: { x: 11, z: -10 },
@@ -13,30 +13,6 @@ export const YARD = {
   sapling: { x: 6, z: 5 },
   well: { x: -8.5, z: 13 },
 };
-
-/** Прямоугольные препятствия, сквозь которые нельзя пройти. */
-export interface Box {
-  minX: number;
-  maxX: number;
-  minZ: number;
-  maxZ: number;
-}
-
-const box = (x: number, z: number, width: number, depth: number): Box => ({
-  minX: x - width / 2, maxX: x + width / 2, minZ: z - depth / 2, maxZ: z + depth / 2,
-});
-
-export const YARD_BOXES: Box[] = [
-  box(YARD.shop.x, YARD.shop.z, 8.8, 6.2),
-  box(YARD.sawmill.x, YARD.sawmill.z, 6, 2),
-  box(YARD.sawmill.x - 3, YARD.sawmill.z + 2.4, 1.8, 0.9),
-  box(YARD.sawmill.x, YARD.sawmill.z - 2.6, 8, 0.4),
-  box(YARD.grindstone.x, YARD.grindstone.z, 1.3, 0.9),
-  box(YARD.fuel.x + 0.4, YARD.fuel.z + 0.2, 2.9, 1.9),
-  box(YARD.cabin.x, YARD.cabin.z, 6, 5.4),
-  box(YARD.orders.x, YARD.orders.z, 2.8, 0.5),
-  box(YARD.well.x, YARD.well.z, 1.7, 1.7),
-];
 
 export interface SignInfo {
   text: string;

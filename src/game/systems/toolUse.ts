@@ -12,9 +12,10 @@ import { touchForest } from '../world/forest.ts';
 import { STAMINA } from '../../data/survival.ts';
 import { findTarget, type Target } from './aim.ts';
 import { buckTrunk, fellTree } from './felling.ts';
+import { damagePart } from './destruction.ts';
 import { hitAnimal } from './animals.ts';
 import { burst } from './particles.ts';
-import { addShake, player } from './player.ts';
+import { addShake, eyePosition, player } from './player.ts';
 import { quad } from './quad.ts';
 import { spendStamina, swingPace } from './survival.ts';
 import { commit, currentAxe, currentSaw, currentTool, isSawInHands, session } from './session.ts';
@@ -94,6 +95,10 @@ function useAxe(dt: number): void {
       hitAnimal(animal, (axe.power / AXES[0]!.power) * 22 * (0.6 + 0.4 * (save.sharpness / 100)));
       save.sharpness = Math.max(0, save.sharpness - axe.wear * 0.5);
       addShake(0.12);
+    } else if (hands.target?.kind === 'part') {
+      damagePart(hands.target.part, (axe.power / AXES[0]!.power) * (0.7 + 0.3 * (save.sharpness / 100)), eyePosition());
+      save.sharpness = Math.max(0, save.sharpness - axe.wear * 0.4);
+      addShake(0.1);
     } else if (hands.target) {
       const species = SPECIES[hands.target.species]!;
       const sharpness = 0.45 + 0.55 * (save.sharpness / 100);
@@ -129,6 +134,12 @@ function strike(target: Target, power: number, isSaw: boolean): void {
   if (target.kind === 'animal') {
     // Сюда попадает только пила: топор бьёт зверя в useAxe.
     hitAnimal(target.animal, (60 + 170 * currentSaw()!.power) * sawTime, true);
+    return;
+  }
+  if (target.kind === 'part') {
+    const { part } = target;
+    damagePart(part, (3 + currentSaw()!.power * 9) * sawTime * (part.matter === 'wood' ? 1 : 0.35), eyePosition(), 0.6);
+    if (Math.random() < 0.4) burst(part.home.x, part.home.y, part.home.z, { count: 2, color: [0xe8c997, 0xd9b184], size: 0.025, speed: 2.5, life: 0.6 });
     return;
   }
   const species = SPECIES[target.species]!;

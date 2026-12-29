@@ -65,6 +65,8 @@ export interface SaveData {
   hunted: Record<number, number>;
   /** Сколько раз Степаныч тащил игрока домой. */
   fainted: number;
+  /** Сколько деталей построек и мебели сломано. */
+  broken: number;
 }
 
 export function createNewSave(): SaveData {
@@ -101,6 +103,7 @@ export function createNewSave(): SaveData {
     flask: { sips: 3, dirty: false },
     hunted: {},
     fainted: 0,
+    broken: 0,
   };
 }
 

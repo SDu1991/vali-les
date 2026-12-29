@@ -17,6 +17,7 @@ import { finishGame } from './ending.ts';
 import { player } from './player.ts';
 import { quad, trailerFreeSpace } from './quad.ts';
 import { commit, session } from './session.ts';
+import { cart, cartFreeSpace, hasCart } from './wheelbarrow.ts';
 
 /** Брёвна и находки на земле: физика, подбор, погрузка в прицеп. */
 
@@ -66,7 +67,7 @@ export function updateLoose(dt: number): void {
     const distance = Math.hypot(item.position.x - player.x, item.position.z - player.z);
     if (item.content.kind !== 'log') {
       if (distance < 2.4 && !quad.riding) pickTreasure(item);
-    } else if (!loadIntoTrailer(item) && distance < 2.9 + item.radius && !quad.riding) {
+    } else if (!loadIntoTrailer(item) && !loadIntoCart(item) && distance < 2.9 + item.radius && !quad.riding) {
       if (!pickLog(item)) bagFull = true;
     }
   }
@@ -142,6 +143,20 @@ function loadIntoTrailer(item: LooseItem): boolean {
   const trailer = new Vector3();
   const target = (): Vector3 => trailer.set(quad.trailer.x, quad.trailer.y + 1.3, quad.trailer.z);
   flyLoose(item, target, () => {
+    sounds.log();
+    commit();
+  });
+  return true;
+}
+
+/** Тачка поменьше, но правило то же: бревно упало рядом, значит оно уже в ней. */
+function loadIntoCart(item: LooseItem): boolean {
+  if (item.content.kind !== 'log' || !hasCart()) return false;
+  const { species, weight, price } = item.content;
+  if (Math.hypot(item.position.x - cart.x, item.position.z - cart.z) > 7 || weight > cartFreeSpace()) return false;
+  addToCargo(session.save.barrow, species, weight, price);
+  const tub = new Vector3();
+  flyLoose(item, () => tub.set(cart.pose.x, cart.pose.y + 0.8, cart.pose.z), () => {
     sounds.log();
     commit();
   });

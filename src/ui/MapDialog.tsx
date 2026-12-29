@@ -6,6 +6,7 @@ import { trees } from '../game/world/forest.ts';
 import { WORLD_HALF } from '../game/world/terrain.ts';
 import { player } from '../game/systems/player.ts';
 import { quad } from '../game/systems/quad.ts';
+import { cart } from '../game/systems/wheelbarrow.ts';
 import { session } from '../game/systems/session.ts';
 import { colors } from '../theme.ts';
 import { GameDialog } from './GameDialog.tsx';
@@ -64,6 +65,10 @@ function drawMap(context: CanvasRenderingContext2D): void {
   };
   dot(0, 0, colors.leaf, 15);
   label('Двор', toPixel(0), toPixel(-16), title(30), colors.leaf);
+  if (save.gear.wheelbarrow) {
+    dot(cart.x, cart.z, '#86b98a', 11);
+    label('Тачка', toPixel(cart.x), toPixel(cart.z + 20), title(26));
+  }
   if (save.gear.quad) {
     dot(quad.x, quad.z, '#f08a7a', 12);
     label('Квадроцикл', toPixel(quad.x), toPixel(quad.z + 20), title(26));

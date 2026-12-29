@@ -21,6 +21,11 @@ export function currentGoal(): Goal {
       ? { text: 'Отнеси брёвна на приёмку.', place: SAWMILL }
       : { text: 'Подойди к брёвнам, они соберутся сами.' };
   }
+  if (!axe && !saw && !gear.wheelbarrow) {
+    return money >= 25
+      ? { text: 'Хватает на ручную тачку! Лавка, вкладка «Техника», 25 €.', place: SHOP }
+      : { text: 'Накопи 25 € на ручную тачку: увезёшь втрое больше брёвен.' };
+  }
   if (!axe && !saw) {
     return money >= 90
       ? { text: 'Хватает на стальной топор. Загляни в лавку!', place: SHOP }

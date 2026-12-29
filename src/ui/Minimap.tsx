@@ -9,6 +9,7 @@ import { openDialog } from '../game/systems/game.ts';
 import { guide } from '../game/systems/hud.ts';
 import { player } from '../game/systems/player.ts';
 import { quad } from '../game/systems/quad.ts';
+import { cart } from '../game/systems/wheelbarrow.ts';
 import { session } from '../game/systems/session.ts';
 import { world } from '../store/worldStore.ts';
 import { useGameStore } from '../store/gameStore.ts';
@@ -67,6 +68,7 @@ function drawMinimap(context: CanvasRenderingContext2D): void {
   dot(YARD.shop.x, YARD.shop.z + 2, colors.leaf, 7);
   dot(YARD.sawmill.x, YARD.sawmill.z + 2, colors.saw, 7);
   if (Math.hypot(player.x, player.z) > 60) dot(0, 0, colors.birch, 9, true);
+  if (session.save.gear.wheelbarrow && !cart.held) dot(cart.x, cart.z, '#86b98a', 7, true);
   if (session.save.gear.quad && !quad.riding) dot(quad.x, quad.z, '#f08a7a', 8, true);
   if (guide.goal.place) dot(guide.goal.place.x, guide.goal.place.z, colors.leaf, 9, true);
 

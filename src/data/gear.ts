@@ -16,7 +16,7 @@ export const BAGS: Bag[] = [
 ];
 
 export type GearId =
-  | 'boots1' | 'boots2' | 'stone' | 'lamp' | 'canister' | 'quad' | 'bigTrailer' | 'coat' | 'flask';
+  | 'boots1' | 'boots2' | 'stone' | 'lamp' | 'canister' | 'quad' | 'bigTrailer' | 'coat' | 'flask' | 'wheelbarrow';
 
 export interface Gear {
   id: GearId;
@@ -47,6 +47,10 @@ export const GEAR: Gear[] = [
 
 export const VEHICLES: Gear[] = [
   {
+    id: 'wheelbarrow', name: 'Ручная тачка', price: 25,
+    description: 'Катишь руками, зато увезёшь 120 кг: втрое больше, чем на верёвке. Брёвна рядом грузятся сами.',
+  },
+  {
     id: 'quad', name: 'Квадроцикл с прицепом', price: 2600,
     description: 'Быстрая езда и 600 кг в прицепе. Брёвна рядом с прицепом грузятся сами.',
   },
@@ -56,5 +60,8 @@ export const VEHICLES: Gear[] = [
     requires: { item: 'quad', hint: 'Сначала квадроцикл' },
   },
 ];
+
+/** Сколько килограммов влезает в ручную тачку. */
+export const WHEELBARROW_CAPACITY = 120;
 
 export const TRAILER_CAPACITY = { small: 600, big: 1500 };

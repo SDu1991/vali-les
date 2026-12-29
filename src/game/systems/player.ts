@@ -14,6 +14,7 @@ import { collideWithParts } from './destruction.ts';
 import { burst } from './particles.ts';
 import { quad } from './quad.ts';
 import { session } from './session.ts';
+import { cart, cartLoad } from './wheelbarrow.ts';
 
 const EYE_HEIGHT = 1.68;
 const BODY_RADIUS = 0.34;
@@ -145,6 +146,7 @@ export function updateWalking(dt: number): void {
     (player.sprinting ? 9.4 : 6.3) *
     (gear.boots2 ? 1.3 : gear.boots1 ? 1.15 : 1) *
     (1 - load * 0.12) *
+    (cart.held ? 0.94 - cartLoad() * 0.2 : 1) *
     (inWater && !gear.boots2 ? 0.6 : 1);
 
   // Разворачиваем желание «вперёд и вправо» по направлению взгляда.
@@ -163,7 +165,7 @@ export function updateWalking(dt: number): void {
   const ground = Math.max(
     groundHeight(player.x, player.z), WATER_LEVEL - 0.55, standingHeight(player.x, player.y, player.z),
   );
-  if (input.keys.has('Space') && !player.airborne) {
+  if (input.keys.has('Space') && !player.airborne && !cart.held) {
     player.velocityY = 5;
     player.airborne = true;
   }

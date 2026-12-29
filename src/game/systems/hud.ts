@@ -11,6 +11,7 @@ import { findAction, type Action } from './actions.ts';
 import { currentGoal, type Goal } from './goals.ts';
 import { quad } from './quad.ts';
 import { currentSaw, isSawInHands, session } from './session.ts';
+import { cart } from './wheelbarrow.ts';
 import { hands } from './toolUse.ts';
 import { currentZone } from './zones.ts';
 
@@ -68,6 +69,7 @@ function readHud(): HudState {
     capacity: BAGS[save.bag]!.capacity,
     zone: ZONES[currentZone.index]!.name,
     riding: quad.riding,
+    cartWeight: cart.held ? cargoWeight(save.barrow) : null,
     hasSaw: save.saw > 0,
     canFix: saw
       ? save.canisterFull && save.fuel < saw.tank * 0.7

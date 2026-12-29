@@ -18,6 +18,7 @@ import { hitAnimal } from './animals.ts';
 import { burst } from './particles.ts';
 import { addShake, eyePosition, player } from './player.ts';
 import { quad } from './quad.ts';
+import { cart, releaseCart } from './wheelbarrow.ts';
 import { spendStamina, swingPace } from './survival.ts';
 import { commit, currentAxe, currentSaw, currentTool, isSawInHands, session } from './session.ts';
 
@@ -53,6 +54,13 @@ export function updateTool(dt: number): void {
   hands.switching = Math.max(0, hands.switching - dt * 3.2);
   hands.saw = 'idle';
   if (quad.riding) return;
+  if (cart.held) {
+    // Замахнулся: тачка сама встаёт на ножки, руки свободны.
+    hands.target = null;
+    hands.swing = -1;
+    if (input.attack) releaseCart();
+    return;
+  }
   if (isSaw) useSaw(dt);
   else useAxe(dt);
 }

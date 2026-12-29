@@ -8,6 +8,7 @@ import LinearProgress from '@mui/material/LinearProgress';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import type { SxProps, Theme } from '@mui/material/styles';
+import { WHEELBARROW_CAPACITY } from '../data/gear.ts';
 import { euro } from '../format.ts';
 import { openDialog, pause, runAction } from '../game/systems/game.ts';
 import { useGameStore } from '../store/gameStore.ts';
@@ -123,10 +124,18 @@ function Bars({ vertical = false }: { vertical?: boolean }) {
         [LOW_SCREEN]: vertical ? { gridTemplateColumns: '1fr 1fr', width: 290 } : {},
       }}
     >
-      <Bar
-        name={hud.isSaw ? 'Бензин' : 'Острота'} value={hud.toolLabel} level={hud.toolLevel}
-        color="primary" alarm={hud.toolLevel < 0.12}
-      />
+      {hud.cartWeight === null ? (
+        <Bar
+          name={hud.isSaw ? 'Бензин' : 'Острота'} value={hud.toolLabel} level={hud.toolLevel}
+          color="primary" alarm={hud.toolLevel < 0.12}
+        />
+      ) : (
+        // Руки заняты тачкой, поэтому вместо топора показываем её груз.
+        <Bar
+          name="Тачка" value={`${hud.cartWeight} / ${WHEELBARROW_CAPACITY} кг`}
+          level={hud.cartWeight / WHEELBARROW_CAPACITY} color="primary"
+        />
+      )}
       <Bar
         name="Груз" value={`${hud.weight} / ${hud.capacity} кг`}
         level={hud.weight / hud.capacity} color="secondary"

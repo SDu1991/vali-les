@@ -20,6 +20,7 @@ import { Terrain } from './Terrain.tsx';
 import { Undergrowth } from './Undergrowth.tsx';
 import { Warmup } from './Warmup.tsx';
 import { Weather } from './Weather.tsx';
+import { Wheelbarrow } from './Wheelbarrow.tsx';
 import { Yard } from './Yard.tsx';
 
 /**
@@ -55,6 +56,7 @@ export function GameCanvas() {
       <LogItems />
       <Particles />
       <Quad />
+      <Wheelbarrow />
       <Fires />
       <Animals />
 

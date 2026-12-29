@@ -8,13 +8,14 @@ import { approach, clamp, randomRange } from '../game/core/math.ts';
 import { glossyMaterial, solidMaterial } from '../game/models/materials.ts';
 import { supplyModel } from '../game/models/supplyModels.ts';
 import { ARM, makeAxe, makeFist, makeForearm, makePalm, makeSaw, makeUpperArm } from '../game/models/toolModels.ts';
-import { HANDLEBAR } from '../game/models/vehicleModels.ts';
+import { CART_HANDLE, HANDLEBAR } from '../game/models/vehicleModels.ts';
 import { daylight } from '../game/systems/daylight.ts';
 import { gesture, gestureProgress } from '../game/systems/gestures.ts';
 import { player } from '../game/systems/player.ts';
 import { quad } from '../game/systems/quad.ts';
 import { session } from '../game/systems/session.ts';
 import { hands } from '../game/systems/toolUse.ts';
+import { cart, cartMatrix } from '../game/systems/wheelbarrow.ts';
 import { useGameStore } from '../store/gameStore.ts';
 import { FRAME_ORDER } from './frameOrder.ts';
 import {
@@ -106,10 +107,12 @@ function Hands({ portrait, lens }: { portrait: boolean; lens: PerspectiveCamera 
 
     motion.update(dt, held.isSaw);
     const { pose, targets, turns } = motion;
-    rig.current.scale.setScalar(portrait ? 0.84 : 1);
-    rig.current.position.x = portrait ? -0.13 : 0;
+    // На узком экране инструмент ближе к середине. Руль и тачка стоят в мире, их не сдвигаем.
+    const squeeze = portrait && !quad.riding && !cart.held;
+    rig.current.scale.setScalar(squeeze ? 0.84 : 1);
+    rig.current.position.x = squeeze ? -0.13 : 0;
 
-    tool.current.visible = !quad.riding;
+    tool.current.visible = !quad.riding && !cart.held;
     tool.current.position.copy(pose.position);
     tool.current.quaternion.copy(pose.turn);
     const size = held.isSaw ? 0.74 : 1;
@@ -123,7 +126,9 @@ function Hands({ portrait, lens }: { portrait: boolean; lens: PerspectiveCamera 
     }
     // Верхняя ручка пилы лежит вдоль неё.
     if (held.isSaw) turns[1]!.multiply(LYING);
-    const free = quad.riding ? holdHandlebar(camera, lens, motion) : moveFreeHand(motion, item.current);
+    if (quad.riding) holdHandlebar(camera, lens, motion);
+    else if (cart.held) holdCart(camera, lens, motion);
+    const free = !quad.riding && moveFreeHand(motion, item.current);
 
     arms.forEach((arm, i) => placeArm(arm, i, motion, i === 1 && free));
     const left = arms[1]!.fist.current;
@@ -322,23 +327,39 @@ const bar = new Object3D();
 const toCamera = new Matrix4();
 
 /** На квадроцикле ладони лежат на руле, куда бы ни смотрел игрок. */
-function holdHandlebar(eyes: Object3D, lens: PerspectiveCamera, { targets, turns }: Motion): boolean {
+function holdHandlebar(eyes: Object3D, lens: PerspectiveCamera, motion: Motion): void {
   const { x, y, z, pitch, yaw, roll } = quad.body;
   bar.position.set(x, y, z);
   bar.rotation.set(pitch, yaw, roll, 'YXZ');
   bar.updateMatrixWorld();
-  toCamera.copy(eyes.matrixWorld).invert().multiply(bar.matrixWorld);
-  // У камеры рук другой угол обзора: поправляем, чтобы ладони совпали с рулём на экране.
-  const fit = Math.tan((lens.fov * Math.PI) / 360) / Math.tan(((eyes as PerspectiveCamera).fov * Math.PI) / 360);
+  gripWorld(bar.matrixWorld, HANDLEBAR, ALONG_BAR, eyes as PerspectiveCamera, lens, motion);
+}
+
+const cartPlace = new Matrix4();
+
+/** Обе ладони на ручках тачки. */
+function holdCart(eyes: Object3D, lens: PerspectiveCamera, motion: Motion): void {
+  gripWorld(cartMatrix(cartPlace), CART_HANDLE, ALONG_HANDLE, eyes as PerspectiveCamera, lens, motion);
+}
+
+/** Кладёт ладони на две зеркальные ручки предмета, который стоит в мире. */
+function gripWorld(
+  place: Matrix4, handle: { x: number; y: number; z: number }, along: Quaternion,
+  eyes: PerspectiveCamera, lens: PerspectiveCamera, { targets, turns }: Motion,
+): void {
+  toCamera.copy(eyes.matrixWorld).invert().multiply(place);
+  // У камеры рук другой угол обзора: поправляем, чтобы ладони совпали с ручками на экране.
+  const fit = Math.tan((lens.fov * Math.PI) / 360) / Math.tan((eyes.fov * Math.PI) / 360);
   for (let i = 0; i < 2; i++) {
-    targets[i]!.set(HANDLEBAR.x * (i ? -1 : 1), HANDLEBAR.y, HANDLEBAR.z).applyMatrix4(toCamera);
+    targets[i]!.set(handle.x * (i ? -1 : 1), handle.y, handle.z).applyMatrix4(toCamera);
     targets[i]!.x *= fit;
     targets[i]!.y *= fit;
-    turns[i]!.setFromRotationMatrix(toCamera).multiply(ALONG_BAR);
+    turns[i]!.setFromRotationMatrix(toCamera).multiply(along);
   }
-  return false;
 }
 const ALONG_BAR = new Quaternion().setFromUnitVectors(UP, new Vector3(-1, 0, 0));
+/** Ручки тачки идут от лесоруба вперёд и вниз. */
+const ALONG_HANDLE = new Quaternion().setFromUnitVectors(UP, new Vector3(0, -0.27, -1).normalize());
 
 const shoulder = new Vector3();
 const elbow = new Vector3();

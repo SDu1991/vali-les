@@ -14,6 +14,9 @@ export const YARD = {
   well: { x: -8.5, z: 13 },
 };
 
+/** Здесь ждёт новая тачка: напротив лавки. */
+export const CART_SPOT = { x: -8.4, z: -1.4, yaw: 2.4 };
+
 export interface SignInfo {
   text: string;
   subtitle?: string;

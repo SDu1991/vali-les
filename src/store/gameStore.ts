@@ -39,6 +39,8 @@ export interface HudState {
   capacity: number;
   zone: string;
   riding: boolean;
+  /** Груз тачки, кг. null, если игрок её не держит. */
+  cartWeight: number | null;
   hasSaw: boolean;
   canFix: boolean;
 }
@@ -86,7 +88,7 @@ export const useGameStore = create<GameStore>()(() => ({
   quality: 0,
   hud: {
     money: 0, isSaw: false, toolLevel: 1, toolLabel: '100%', weight: 0, capacity: 42,
-    zone: '', riding: false, hasSaw: false, canFix: false,
+    zone: '', riding: false, cartWeight: null, hasSaw: false, canFix: false,
   },
   goal: '',
   target: null,

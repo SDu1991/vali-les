@@ -1,12 +1,13 @@
 import { euro } from '../../format.ts';
 import { showToast } from '../../store/gameStore.ts';
-import { cargoCount } from '../../store/save.ts';
+import { WHEELBARROW_CAPACITY } from '../../data/gear.ts';
+import { cargoCount, cargoWeight } from '../../store/save.ts';
 import { sounds } from '../core/audio.ts';
 import { WATER_LEVEL, groundHeight } from '../world/terrain.ts';
 import { nearestForage } from '../world/undergrowth.ts';
 import { YARD } from '../world/yard.ts';
 import { daylight } from './daylight.ts';
-import { moveToTrailer, refill, refillPrice, saleValue, sellAll } from './economy.ts';
+import { moveToCart, moveToTrailer, refill, refillPrice, saleValue, sellAll } from './economy.ts';
 import { openDialog } from './game.ts';
 import { nearestFire } from './fires.ts';
 import { player } from './player.ts';
@@ -16,6 +17,8 @@ import {
   boilFlask, canRoast, countOf, drinkFromWell, feedFire, fillFlask, flaskSize, harvest, putRoast, readyRoast, sleep,
   takeRoast,
 } from './survival.ts';
+
+import { cart, cartFreeSpace, hasCart, releaseCart, takeCart } from './wheelbarrow.ts';
 
 /** Действие, доступное по клавише E или большой кнопке на экране. */
 export interface Action {
@@ -53,7 +56,8 @@ function walkingActions(): Action[] {
   };
 
   const value = saleValue();
-  if (value) near(YARD.sawmill.x, YARD.sawmill.z + 3.5, 5.2, `Продать всё: ${euro(value)}`, sellAll);
+  // С тачкой впереди вплотную не подойти, поэтому продаём чуть издалека.
+  if (value) near(YARD.sawmill.x, YARD.sawmill.z + 3.5, cart.held ? 8 : 5.2, `Продать всё: ${euro(value)}`, sellAll);
   near(YARD.shop.x, YARD.shop.z + 4.5, 4.4, 'Открыть лавку', () => openDialog('shop'));
   near(YARD.orders.x, YARD.orders.z + 1.2, 2.4, 'Посмотреть заказы', () => openDialog('orders'));
   if (save.sharpness < 100) {
@@ -70,7 +74,9 @@ function walkingActions(): Action[] {
     near(YARD.cabin.x, YARD.cabin.z, 4.8, 'Поспать до утра', sleep);
   }
   fireActions(actions);
-  wildActions(actions);
+  // Руки заняты ручками: ягоды подождут.
+  if (!cart.held) wildActions(actions);
+  cartActions(actions);
   if (save.gear.quad) {
     const { x, z } = quad.trailer;
     if (cargoCount(save.inventory) && trailerFreeSpace() > 0) {
@@ -80,9 +86,31 @@ function walkingActions(): Action[] {
       if (last?.run === moveToTrailer) last.distance -= 0.6;
     }
     const distance = Math.min(distanceTo(quad.x, quad.z), distanceTo(x, z) + 0.4);
-    if (distance < 2.8) actions.push({ label: 'Сесть на квадроцикл', distance, run: mountQuad });
+    if (distance < 2.8) actions.push({ label: 'Сесть на квадроцикл', distance, run() {
+      releaseCart();
+      mountQuad();
+    } });
   }
   return actions;
+}
+
+/** Ручная тачка: взять, поставить, сложить в неё брёвна из рук. */
+function cartActions(actions: Action[]): void {
+  if (!hasCart()) return;
+  if (cart.held) {
+    actions.push({ label: 'Поставить тачку', distance: 9, run: releaseCart });
+    return;
+  }
+  const distance = distanceTo(cart.x, cart.z);
+  if (distance > 2.6) return;
+  const { inventory, barrow } = session.save;
+  if (cargoCount(inventory) && cartFreeSpace() > 8) {
+    actions.push({ label: 'Сложить в тачку', distance: distance - 1.2, run: moveToCart });
+  }
+  const weight = cargoWeight(barrow);
+  actions.push({
+    label: weight ? `Взять тачку: ${weight} из ${WHEELBARROW_CAPACITY} кг` : 'Взять тачку', distance: distance - 0.6, run: takeCart,
+  });
 }
 
 /** Готовка и дрова у ближайшего костра. */

@@ -47,24 +47,42 @@ export function getSaleLog(species: number): THREE.BufferGeometry {
   return geometry;
 }
 
-/** Брёвна в прицепе. */
-export function makeTrailerLoad(cargo: Cargo, bigTrailer: boolean): THREE.BufferGeometry | null {
-  const limit = bigTrailer ? 30 : 18;
-  const length = bigTrailer ? 3 : 2.1;
+interface Stacking {
+  /** Сколько брёвен показывать и сколько в ряду. */
+  limit: number;
+  row: number;
+  length: number;
+  radius: number;
+  /** Высота нижнего ряда. */
+  floor: number;
+  z?: number;
+}
+
+/** Штабель из груза: лежит вдоль машины, ряды в шахматном порядке. */
+function stackLogs(cargo: Cargo, { limit, row: perRow, length, radius, floor, z = 0 }: Stacking): THREE.BufferGeometry | null {
   const builder = new ModelBuilder();
+  const step = radius * 1.54;
   let index = 0;
   for (const [species, stack] of Object.entries(cargo)) {
     const { barkColor: bark, woodColor: wood } = SPECIES[Number(species)]!;
     for (let i = 0; i < stack.count && index < limit; i++, index++) {
-      const row = Math.floor(index / 6);
-      const x = -0.5 + (index % 6) * 0.2 + (row & 1) * 0.06;
-      const y = 0.78 + row * 0.23;
-      builder.cylinder(0.13, length, [x, y, randomRange(-0.06, 0.06)], bark, [Math.PI / 2, 0, 0], 16);
-      builder.cylinder(0.105, length + 0.16, [x, y, 0], wood, [Math.PI / 2, 0, 0], 16);
+      const row = Math.floor(index / perRow);
+      const x = ((index % perRow) - (perRow - 1) / 2) * step + (row & 1 ? step * 0.3 : 0);
+      const y = floor + row * radius * 1.77;
+      builder.cylinder(radius, length, [x, y, z + randomRange(-0.05, 0.05)], bark, [Math.PI / 2, 0, 0], 16);
+      builder.cylinder(radius * 0.81, length + 0.14, [x, y, z], wood, [Math.PI / 2, 0, 0], 16);
     }
   }
   return index ? builder.build() : null;
 }
+
+/** Брёвна в прицепе. */
+export const makeTrailerLoad = (cargo: Cargo, bigTrailer: boolean): THREE.BufferGeometry | null =>
+  stackLogs(cargo, { limit: bigTrailer ? 30 : 18, row: 6, length: bigTrailer ? 3 : 2.1, radius: 0.13, floor: 0.78 });
+
+/** Брёвна в ручной тачке. */
+export const makeCartLoad = (cargo: Cargo): THREE.BufferGeometry | null =>
+  stackLogs(cargo, { limit: 14, row: 4, length: 1.25, radius: 0.092, floor: 0.6, z: -0.08 });
 
 export function makeFind(color: number): THREE.BufferGeometry {
   return new ModelBuilder().add(new THREE.IcosahedronGeometry(0.24, 5), null, color).build();

@@ -7,7 +7,7 @@ import { ModelBuilder, transform } from './ModelBuilder.ts';
 import { glossyMaterial, softLook, solidMaterial } from './materials.ts';
 import { supplyModel } from './supplyModels.ts';
 import { makeAxe, makeSaw } from './toolModels.ts';
-import { WHEEL_POSITIONS, makeQuadBody, makeTrailer, makeWheel } from './vehicleModels.ts';
+import { CART_WHEEL, WHEEL_POSITIONS, makeCartBody, makeCartWheel, makeQuadBody, makeTrailer, makeWheel } from './vehicleModels.ts';
 
 /** Рисует картинки товаров для лавки из тех же 3D-моделей, что и в игре. */
 
@@ -143,6 +143,12 @@ export function renderThumbnails(): Record<string, string> {
   ANIMAL_MODELS.forEach((model, i) => {
     shoot(`animal${i}`, posedAnimal(model, solidMaterial), [0.12, -0.75 + Math.PI, 0]);
   });
+
+  const barrow = new THREE.Group();
+  const barrowWheel = mesh(makeCartWheel());
+  barrowWheel.position.set(0, CART_WHEEL.y, CART_WHEEL.z);
+  barrow.add(mesh(makeCartBody()), barrowWheel);
+  shoot('wheelbarrow', barrow, [0.3, -1.15, 0]);
 
   shoot('quad', quadModel(), [0.25, -0.9, 0]);
   shoot('bigTrailer', mesh(makeTrailer(true)), [0.3, -0.9, 0]);

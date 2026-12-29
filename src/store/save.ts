@@ -35,6 +35,9 @@ export interface SaveData {
   canisterFull: boolean;
   inventory: Cargo;
   trailer: Cargo;
+  /** Брёвна в ручной тачке и место, где она стоит. */
+  barrow: Cargo;
+  cart: { x: number; z: number; yaw: number } | null;
   /** Находки в карманах, ещё не проданные (номера в FINDS). */
   pocketFinds: number[];
   /** Сколько раз найдена каждая находка. */
@@ -83,6 +86,8 @@ export function createNewSave(): SaveData {
     canisterFull: false,
     inventory: {},
     trailer: {},
+    barrow: {},
+    cart: null,
     pocketFinds: [],
     finds: {},
     felled: {},

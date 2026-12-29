@@ -1,6 +1,6 @@
 import { Quaternion, Vector3 } from 'three';
 import { FINDS } from '../../data/finds.ts';
-import { BAGS, GEAR, VEHICLES, type Gear, type GearId } from '../../data/gear.ts';
+import { BAGS, GEAR, VEHICLES, WHEELBARROW_CAPACITY, type Gear, type GearId } from '../../data/gear.ts';
 import { SP, SPECIES } from '../../data/species.ts';
 import { supply, type SupplyId } from '../../data/survival.ts';
 import { AXES, SAWS } from '../../data/tools.ts';
@@ -11,13 +11,14 @@ import { addToCargo, cargoWeight, type Cargo, type Order, type SaveData } from '
 import { sounds } from '../core/audio.ts';
 import { pick, randomRange } from '../core/math.ts';
 import { getSaleLog } from '../models/logModels.ts';
-import { YARD } from '../world/yard.ts';
+import { CART_SPOT, YARD } from '../world/yard.ts';
 import { launch } from './logs.ts';
 import { burst } from './particles.ts';
 import { player } from './player.ts';
 import { isTrailerAtSawmill, parkQuad, quad, trailerCapacity } from './quad.ts';
 import { commit, currentSaw, currentTool, session } from './session.ts';
 import { refreshHands } from './toolUse.ts';
+import { cart, isCartAtSawmill, parkCart } from './wheelbarrow.ts';
 
 /** Деньги: продажа, заказы, покупки и заправка. */
 
@@ -26,12 +27,13 @@ export const sawmill = { spin: 0 };
 
 /** Стоимость всего, что можно продать прямо сейчас. */
 export function saleValue(): number {
-  const { inventory, trailer, pocketFinds } = session.save;
+  const { inventory, trailer, barrow, pocketFinds } = session.save;
   const cargoValue = (cargo: Cargo): number =>
     Object.values(cargo).reduce((sum, stack) => sum + Math.round(stack.price), 0);
   return (
     cargoValue(inventory) +
     (isTrailerAtSawmill() ? cargoValue(trailer) : 0) +
+    (isCartAtSawmill() ? cargoValue(barrow) : 0) +
     pocketFinds.reduce((sum, find) => sum + FINDS[find]!.price, 0)
   );
 }
@@ -63,6 +65,10 @@ export function sellAll(): void {
   if (useTrailer) {
     sellCargo(save.trailer, new Vector3(quad.trailer.x, 1.4, quad.trailer.z));
     save.trailer = {};
+  }
+  if (isCartAtSawmill()) {
+    sellCargo(save.barrow, new Vector3(cart.x, cart.pose.y + 0.9, cart.z));
+    save.barrow = {};
   }
   save.pocketFinds = [];
   save.money += value + bonus;
@@ -171,6 +177,10 @@ export function buy(item: ShopItem): boolean {
     case 'gear':
       save.gear[item.id] = true;
       if (item.id === 'canister') save.canisterFull = true;
+      if (item.id === 'wheelbarrow') {
+        parkCart(CART_SPOT.x, CART_SPOT.z, CART_SPOT.yaw);
+        showToast('Тачка ждёт перед лавкой. Подойди и возьми за ручки', 'good');
+      }
       if (item.id === 'quad') {
         parkQuad(13, 12, Math.PI);
         showToast('Квадроцикл стоит у колонки', 'good');
@@ -214,15 +224,15 @@ export function refill(): void {
   commit();
 }
 
-/** Перекладывает брёвна из рюкзака в прицеп, пока есть место. */
-export function moveToTrailer(): void {
-  const { inventory, trailer } = session.save;
+/** Перекладывает брёвна из рук, пока хватает места. */
+function unloadInto(target: Cargo, capacity: number): void {
+  const { inventory } = session.save;
   for (const [key, stack] of Object.entries(inventory)) {
     const species = Number(key);
     const weight = stack.weight / stack.count;
     const price = stack.price / stack.count;
-    while (stack.count > 0 && cargoWeight(trailer) + weight <= trailerCapacity()) {
-      addToCargo(trailer, species, weight, price);
+    while (stack.count > 0 && cargoWeight(target) + weight <= capacity) {
+      addToCargo(target, species, weight, price);
       stack.count--;
       stack.weight -= weight;
       stack.price -= price;
@@ -232,3 +242,6 @@ export function moveToTrailer(): void {
   sounds.log();
   commit();
 }
+
+export const moveToTrailer = (): void => unloadInto(session.save.trailer, trailerCapacity());
+export const moveToCart = (): void => unloadInto(session.save.barrow, WHEELBARROW_CAPACITY);

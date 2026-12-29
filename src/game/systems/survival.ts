@@ -23,6 +23,7 @@ import { burst } from './particles.ts';
 import { addShake, player, resetPlayer } from './player.ts';
 import { quad } from './quad.ts';
 import { commit, isSawInHands, session } from './session.ts';
+import { releaseCart } from './wheelbarrow.ts';
 import { currentZone } from './zones.ts';
 
 /** Тело лесоруба: голод, жажда, силы, тепло, раны, еда и костры. */
@@ -167,6 +168,7 @@ function faint(): void {
     food: Math.max(45, save.vitals.food), water: Math.max(45, save.vitals.water),
   });
   quad.riding = false;
+  releaseCart();
   resetSurvival();
   returnAnimalsHome();
   resetPlayer(YARD.cabin.x + 5.4, YARD.cabin.z + 1, -Math.PI / 2);

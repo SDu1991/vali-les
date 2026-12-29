@@ -326,6 +326,8 @@ export const sounds = {
   drink: () => playSample('drink-1', { volume: 0.9, wet: 0 }),
   eat: () => playSample(['eat-1', 'eat-2'], { volume: 0.8, wet: 0 }),
   sizzle: (place: Place) => playSample('cooking-1', { volume: 0.6, place, reach: 3 }),
+  /** Несмазанное колесо тачки. */
+  squeak: () => playSample('creak3', { volume: 0.22, rate: 1.7, vary: 0.12, wet: 0.05 }),
   hammer: (place: Place | null = null) => playSample('hammer-1', { volume: 0.7, place, vary: 0.15 }),
   sawBite: () => noise({ duration: 0.12, from: 2600, to: 1700, volume: 0.13, q: 1.4 }),
   sawmill: (duration: number) => noise({ duration, from: 2400, to: 3400, volume: 0.16, q: 5 }),

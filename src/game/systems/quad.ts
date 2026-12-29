@@ -17,7 +17,7 @@ export interface Pose {
   pitch: number; yaw: number; roll: number;
 }
 
-const newPose = (): Pose => ({ x: 0, y: 0, z: 0, pitch: 0, yaw: 0, roll: 0 });
+export const newPose = (): Pose => ({ x: 0, y: 0, z: 0, pitch: 0, yaw: 0, roll: 0 });
 
 export const quad = {
   riding: false,
@@ -43,7 +43,7 @@ export const isTrailerAtSawmill = (): boolean =>
   Math.hypot(quad.trailer.x - YARD.sawmill.x, quad.trailer.z - (YARD.sawmill.z + 3)) < 19;
 
 /** Наклоняет модель по земле: смотрим высоту спереди, сзади и по бокам. */
-function placeOnGround(pose: Pose, x: number, z: number, yaw: number): void {
+export function placeOnGround(pose: Pose, x: number, z: number, yaw: number): void {
   const step = 0.8;
   const forwardX = -Math.sin(yaw) * step;
   const forwardZ = -Math.cos(yaw) * step;

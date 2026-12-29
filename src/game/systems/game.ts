@@ -23,6 +23,8 @@ import { fixTool, hands, refreshHands, switchTool, updateCuttingTrees, updateToo
 import {
   drinkFlask, eatBest, healBest, resetSurvival, updateSurvival,
 } from './survival.ts';
+import { cart, parkCart, updateCart } from './wheelbarrow.ts';
+import { CART_SPOT } from '../world/yard.ts';
 import { currentZone, updateZone } from './zones.ts';
 
 /** Главный файл движка: запуск, пауза, окна и порядок обновления систем. */
@@ -35,6 +37,10 @@ export function initGame(): void {
   if (save.gear.quad) {
     const { x, z, yaw } = save.quad ?? { x: 13, z: 12, yaw: Math.PI };
     parkQuad(x, z, yaw);
+  }
+  if (save.gear.wheelbarrow) {
+    const { x, z, yaw } = save.cart ?? CART_SPOT;
+    parkCart(x, z, yaw);
   }
   if (save.finished) grandpaTree.state = 'down';
   updateDaylight(0, 0);
@@ -61,6 +67,7 @@ export function updateGame(dt: number): void {
     updateLook();
     if (quad.riding) updateDriving(dt);
     else updateWalking(dt);
+    updateCart(dt);
     settleCamera(dt);
     updateSurvival(dt);
     updateTool(dt);
@@ -153,6 +160,7 @@ export function restart(): void {
   resetSurvival();
   rebuildAll();
   quad.riding = false;
+  cart.held = false;
   currentZone.index = 0;
   hands.target = null;
   fillOrders(save);

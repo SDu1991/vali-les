@@ -2,6 +2,7 @@ import type { Object3D, WebGLRenderer } from 'three';
 import { animals } from '../game/systems/animals.ts';
 import { rubble } from '../game/systems/destruction.ts';
 import { quad } from '../game/systems/quad.ts';
+import { cart } from '../game/systems/wheelbarrow.ts';
 import { useWorldStore } from '../store/worldStore.ts';
 
 /**
@@ -40,7 +41,7 @@ useWorldStore.subscribe(() => {
 const isMoving = (): boolean => {
   const { falling, flying, cutting, loose } = useWorldStore.getState();
   return (
-    rubble.moving || falling.length > 0 || flying.length > 0 || quad.riding || cutting.some((c) => c.shake > 0) ||
+    rubble.moving || falling.length > 0 || flying.length > 0 || quad.riding || cart.held || cutting.some((c) => c.shake > 0) ||
     loose.some((item) => item.age < 3 || item.content.kind !== 'log') ||
     animals.some((a) => a.near && (a.speed > 0.05 || a.mood === 'dead'))
   );

@@ -52,17 +52,17 @@ export const AXES: Axe[] = [
 export const SAWS: Saw[] = [
   {
     name: 'Бензопила «Соседка»', price: 950, power: 0.2, tier: 3, tank: 45, refillPrice: 9,
-    color: 0xd8412a, bladeLength: 0.62,
+    color: 0xf08a7a, bladeLength: 0.62,
     description: 'Заводится с третьего раза, зато слышит вся деревня.',
   },
   {
     name: 'Бензопила «Вжик-50»', price: 4400, power: 0.43, tier: 5, tank: 75, refillPrice: 26,
-    color: 0xf08a1c, bladeLength: 0.8,
+    color: 0xffb873, bladeLength: 0.8,
     description: 'Лёгкая и злая. Режет секвойи.',
   },
   {
     name: 'Бензопила «Зверь-120»', price: 15000, power: 0.95, tier: 6, tank: 120, refillPrice: 60,
-    color: 0x2c3136, bladeLength: 1.08,
+    color: 0x727d8a, bladeLength: 1.08,
     description: 'Единственная, которую уважает Дед-Дуб.',
   },
 ];

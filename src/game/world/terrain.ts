@@ -1,5 +1,5 @@
 import { ZONE } from '../../data/zones.ts';
-import { clamp, hash2, lerp, noise, smoothstep } from '../core/math.ts';
+import { clamp, lerp, noise, smoothstep } from '../core/math.ts';
 
 /**
  * Рельеф и границы лесов. Здесь только расчёты, без Three.js:
@@ -79,9 +79,9 @@ function computeHeight(x: number, z: number): number {
   return h + Math.max(0, (Math.min(r, 322) - 286) / 26) ** 2 * 13;
 }
 
-/** Сетка высот: 160 × 160 клеток по 4 м. */
-export const GRID_CELLS = 160;
-export const CELL_SIZE = 4;
+/** Сетка высот: 256 × 256 клеток по 2.5 м. */
+export const GRID_CELLS = 256;
+export const CELL_SIZE = 2.5;
 const ROW = GRID_CELLS + 1;
 export const heights = new Float32Array(ROW * ROW);
 for (let j = 0; j <= GRID_CELLS; j++) {
@@ -106,6 +106,3 @@ export function groundHeight(x: number, z: number): number {
     ? topLeft + (topRight - topLeft) * u + (bottomLeft - topLeft) * v
     : bottomRight + (bottomLeft - bottomRight) * (1 - u) + (topRight - bottomRight) * (1 - v);
 }
-
-/** Мелкая рябь цвета земли, 0…1. */
-export const groundGrain = (x: number, y: number): number => hash2(x, y);

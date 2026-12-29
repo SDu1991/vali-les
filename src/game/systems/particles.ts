@@ -63,7 +63,7 @@ export function burst(x: number, y: number, z: number, options: BurstOptions): v
     p.vz = (dz + randomRange(-0.5, 0.5)) * speed;
     p.sizeX = s * (flat ? 1.3 : 1.6);
     p.sizeY = flat ? 0.012 : s * 0.45;
-    p.sizeZ = s;
+    p.sizeZ = flat ? s * 0.6 : s;
     p.angle = randomRange(0, 6);
     p.spin = randomRange(-9, 9);
     p.life = p.maxLife = life * randomRange(0.6, 1.2);

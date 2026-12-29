@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { BAGS } from '../../data/gear.ts';
 import { AXES, SAWS } from '../../data/tools.ts';
 import { ModelBuilder, transform } from './ModelBuilder.ts';
-import { solidMaterial } from './materials.ts';
+import { glossyMaterial, softLook, solidMaterial } from './materials.ts';
 import { makeAxe, makeSaw } from './toolModels.ts';
 import { WHEEL_POSITIONS, makeQuadBody, makeTrailer, makeWheel } from './vehicleModels.ts';
 
@@ -15,11 +15,11 @@ const mesh = (geometry: THREE.BufferGeometry): THREE.Mesh => new THREE.Mesh(geom
 
 function bootsModel(tall: boolean): THREE.Object3D {
   const b = new ModelBuilder();
-  const color = tall ? 0x3f6d4a : 0x6b4326;
+  const color = tall ? 0x82b892 : 0xb0866a;
   for (const x of [-0.5, 0.5]) {
     b.box([0.42, tall ? 1.5 : 1, 0.45], [x, tall ? 0.7 : 0.5, 0], color);
     b.box([0.44, 0.35, 0.95], [x, 0.1, 0.25], color);
-    b.box([0.49, 0.11, 1.01], [x, -0.1, 0.25], tall ? 0xffc22e : 0x2a2a2a);
+    b.box([0.49, 0.11, 1.01], [x, -0.1, 0.25], tall ? 0xffd98a : 0x666a72);
   }
   return mesh(b.build());
 }
@@ -28,21 +28,21 @@ function bagModel(level: number): THREE.Object3D {
   const b = new ModelBuilder();
   if (level === 1) {
     for (const x of [-0.35, 0.35]) {
-      const strap = new THREE.TorusGeometry(0.6, 0.08, 5, 16, Math.PI * 1.4);
-      b.add(strap, transform(x, 0, 0, 0, Math.PI / 2), 0x7a4a2a);
+      const strap = new THREE.TorusGeometry(0.6, 0.08, 16, 40, Math.PI * 1.4);
+      b.add(strap, transform(x, 0, 0, 0, Math.PI / 2), 0xb98a68);
     }
-    b.box([0.8, 0.12, 0.1], [0, 0.1, -0.5], 0x4a2f1c);
+    b.box([0.8, 0.12, 0.1], [0, 0.1, -0.5], 0x94705c);
     return mesh(b.build());
   }
-  const colors = [0, 0, 0xc79a5a, 0x5d6e36, 0x2c3136];
+  const colors = [0, 0, 0xe2bd85, 0xa3b679, 0x727d8a];
   b.box([0.9 + level * 0.12, 1.2 + level * 0.15, 0.5], [0, 0, 0], colors[level]!);
   for (let k = 0; k <= level; k++) {
     const position: [number, number, number] = [0, 0.85 + level * 0.08, -0.3 + k * 0.2];
-    b.cylinder(0.13, 1.7, position, 0xb5703a, [0, 0, Math.PI / 2]);
+    b.cylinder(0.13, 1.7, position, 0xdba06f, [0, 0, Math.PI / 2]);
   }
   if (level > 2) {
     for (const x of [-0.6, 0.6]) {
-      b.box([0.08, 2.2, 0.08], [x, 0.1, -0.3], level === 4 ? 0xff6a13 : 0x4a4a4a);
+      b.box([0.08, 2.2, 0.08], [x, 0.1, -0.3], level === 4 ? 0xffab74 : 0x8a8d93);
     }
   }
   return mesh(b.build());
@@ -61,13 +61,14 @@ function quadModel(): THREE.Object3D {
 }
 
 export function renderThumbnails(): Record<string, string> {
+  softLook.uGlow.value = 0.28;
   const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
   renderer.setSize(WIDTH, HEIGHT, false);
-  renderer.setClearColor(0xd9c08f);
+  renderer.setClearColor(0xf6e8cc);
 
   const scene = new THREE.Scene();
-  scene.add(new THREE.HemisphereLight(0xffffff, 0xb09a70, 2.2));
-  const light = new THREE.DirectionalLight(0xffffff, 2.2);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xe6d3b0, 1.5));
+  const light = new THREE.DirectionalLight(0xffffff, 1.9);
   light.position.set(-1, 2, 2);
   scene.add(light);
   const camera = new THREE.PerspectiveCamera(24, WIDTH / HEIGHT, 0.1, 60);
@@ -88,7 +89,7 @@ export function renderThumbnails(): Record<string, string> {
     scene.remove(holder);
   };
 
-  AXES.forEach((_, i) => shoot(`axe${i}`, mesh(makeAxe(i)), [0, 0.25, 1.25]));
+  AXES.forEach((_, i) => shoot(`axe${i}`, new THREE.Mesh(makeAxe(i), glossyMaterial), [0, 0.25, 1.25]));
   SAWS.forEach((_, i) => {
     const { body, chain } = makeSaw(i + 1);
     const group = new THREE.Group();
@@ -102,20 +103,20 @@ export function renderThumbnails(): Record<string, string> {
   shoot('boots2', bootsModel(true), [0.2, 0.7, 0]);
 
   const stone = new ModelBuilder()
-    .box([1.6, 0.35, 0.5], [0, 0, 0], 0x8a8f90)
-    .box([1.6, 0.12, 0.5], [0, 0.22, 0], 0xc9905a);
+    .box([1.6, 0.35, 0.5], [0, 0, 0], 0xc0c6c8)
+    .box([1.6, 0.12, 0.5], [0, 0.22, 0], 0xe6b98c);
   shoot('stone', mesh(stone.build()), [0.5, 0.5, 0]);
 
   const lamp = new ModelBuilder()
-    .add(new THREE.TorusGeometry(0.6, 0.09, 6, 16), transform(0, 0, -0.4, Math.PI / 2), 0x2f5a8a)
-    .cylinder([0.24, 0.2], 0.3, [0, 0, 0.3], 0x2a2f33, [Math.PI / 2, 0, 0])
+    .add(new THREE.TorusGeometry(0.6, 0.09, 18, 48), transform(0, 0, -0.4, Math.PI / 2), 0x86afdb)
+    .cylinder([0.24, 0.2], 0.3, [0, 0, 0.3], 0x6b737c, [Math.PI / 2, 0, 0])
     .cylinder(0.2, 0.05, [0, 0, 0.46], 0xfff2b0, [Math.PI / 2, 0, 0]);
   shoot('lamp', mesh(lamp.build()), [0.35, 0.5, 0]);
 
   const canister = new ModelBuilder()
-    .box([0.95, 1.2, 0.45], [0, 0, 0], 0xd8412a)
-    .box([0.5, 0.1, 0.12], [0, 0.78, 0], 0xd8412a)
-    .cylinder([0.09, 0.12], 0.3, [0.36, 0.7, 0], 0x222222, [0, 0, -0.5]);
+    .box([0.95, 1.2, 0.45], [0, 0, 0], 0xf08a7a)
+    .box([0.5, 0.1, 0.12], [0, 0.78, 0], 0xf08a7a)
+    .cylinder([0.09, 0.12], 0.3, [0.36, 0.7, 0], 0x666a72, [0, 0, -0.5]);
   shoot('canister', mesh(canister.build()), [0.15, 0.6, 0]);
 
   shoot('quad', quadModel(), [0.25, -0.9, 0]);

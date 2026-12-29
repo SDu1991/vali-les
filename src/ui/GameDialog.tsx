@@ -49,7 +49,7 @@ export function GameDialog({ title, aside, tabs, children }: GameDialogProps) {
 /** Реплика или пояснение на светлой плашке. */
 export function Speech({ children }: { children: ReactNode }) {
   return (
-    <Paper sx={{ bgcolor: colors.birch, color: '#20261f', px: 2, py: 1.4, mb: 1.75, borderRadius: '14px' }}>
+    <Paper sx={{ bgcolor: colors.birch, color: '#3b4a42', px: 2, py: 1.4, mb: 1.75, borderRadius: '14px' }}>
       {children}
     </Paper>
   );

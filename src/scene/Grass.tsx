@@ -14,14 +14,25 @@ const AREA = 62;
 
 const zoneColors = ZONES.map((zone) => new Color(zone.grassColor));
 
+/** Пучок из пяти изогнутых травинок: у земли темнее, на кончике светлее. */
 function makeTuft() {
   const builder = new ModelBuilder();
-  for (let i = 0; i < 4; i++) {
-    const a = i * 2;
-    const matrix = transform(
-      Math.cos(a) * 0.09, 0.22, Math.sin(a) * 0.09, Math.sin(a) * 0.4, 0, -Math.cos(a) * 0.4,
-    );
-    builder.add(new ConeGeometry(0.045, 0.5, 3), matrix, 0xffffff, 0.1);
+  const root = new Color(0xc4cdb4);
+  const tip = new Color(0xffffff);
+  for (let i = 0; i < 5; i++) {
+    const height = 0.34 + (i % 3) * 0.07;
+    const blade = new ConeGeometry(0.03, height, 5, 5, true);
+    const p = blade.getAttribute('position');
+    const n = blade.getAttribute('normal');
+    for (let k = 0; k < p.count; k++) {
+      const t = p.getY(k) / height + 0.5;
+      p.setXYZ(k, p.getX(k) + t * t * 0.13, p.getY(k) + height / 2, p.getZ(k) * 0.45);
+      // Свет как у земли под травинкой: тогда трава сливается с поляной, а не рябит.
+      n.setXYZ(k, 0, 1, 0);
+    }
+    const a = i * 1.257;
+    const matrix = transform(Math.cos(a) * 0.07, 0, Math.sin(a) * 0.07, 0, -a, 0);
+    builder.add(blade, matrix, (_x, y) => root.clone().lerp(tip, Math.min(1, y / 0.4)), 0.02);
   }
   return builder.build();
 }
@@ -63,7 +74,7 @@ export function Grass() {
       rotation.setFromAxisAngle(UP, tuft.angle);
       scale.setScalar(grows ? tuft.size : 0);
       ref.current.setMatrixAt(i, matrix.compose(position, rotation, scale));
-      ref.current.setColorAt(i, color.copy(zoneColors[zone]!).multiplyScalar(0.85 + tuft.size * 0.2));
+      ref.current.setColorAt(i, color.copy(zoneColors[zone]!).multiplyScalar(0.94 + tuft.size * 0.1));
     });
     ref.current.instanceMatrix.needsUpdate = true;
     if (ref.current.instanceColor) ref.current.instanceColor.needsUpdate = true;

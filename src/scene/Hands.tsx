@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { DirectionalLight, Group, HemisphereLight, Mesh, PerspectiveCamera, Scene } from 'three';
 import { clock } from '../game/core/clock.ts';
 import { approach, randomRange, smoothstep } from '../game/core/math.ts';
-import { solidMaterial, steelMaterial } from '../game/models/materials.ts';
+import { solidMaterial, glossyMaterial } from '../game/models/materials.ts';
 import { makeArm, makeAxe, makeSaw } from '../game/models/toolModels.ts';
 import { daylight } from '../game/systems/daylight.ts';
 import { player } from '../game/systems/player.ts';
@@ -72,8 +72,8 @@ function Hands({ portrait }: { portrait: boolean }) {
   const sawModel = useMemo(() => (saw ? makeSaw(saw) : null), [saw]);
 
   useFrame((_, delta) => {
-    ambient.current.intensity = 1.9 - daylight.night * 1.1;
-    sun.current.intensity = 2 - daylight.night * 1.3;
+    ambient.current.intensity = 1.5 - daylight.night * 0.7;
+    sun.current.intensity = 1.9 - daylight.night * 1.2;
     sun.current.color.copy(daylight.sun);
     rig.current.visible = !quad.riding;
     const narrow = portrait ? 0.72 : 1;
@@ -90,17 +90,17 @@ function Hands({ portrait }: { portrait: boolean }) {
   const grips = isSaw ? SAW_GRIP : AXE_GRIP;
   return (
     <>
-      <hemisphereLight ref={ambient} args={[0xffffff, 0x887755, 1.9]} />
+      <hemisphereLight ref={ambient} args={[0xf4f8ff, 0xe6cfae, 1.5]} />
       <directionalLight ref={sun} position={[-1, 2, 1]} />
       <group ref={rig} dispose={null}>
         <group scale={isSaw ? 0.74 : 1}>
           {isSaw && sawModel ? (
             <>
-              <mesh geometry={sawModel.body} material={solidMaterial} dispose={null} />
+              <mesh geometry={sawModel.body} material={glossyMaterial} dispose={null} />
               <mesh ref={chain} geometry={sawModel.chain} material={solidMaterial} dispose={null} />
             </>
           ) : (
-            <mesh geometry={axeModel} material={steelMaterial} dispose={null} />
+            <mesh geometry={axeModel} material={glossyMaterial} dispose={null} />
           )}
           {grips.map((grip, i) => (
             <mesh key={i} geometry={arm} material={solidMaterial} {...grip} />

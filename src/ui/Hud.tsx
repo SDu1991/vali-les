@@ -136,7 +136,7 @@ interface BarProps {
 
 function Bar({ name, value, level, color, alarm = false }: BarProps) {
   return (
-    <Box sx={{ ...glass, px: 1.4, pt: 0.7, pb: 1, ...(alarm && { bgcolor: '#a32a12' }) }}>
+    <Box sx={{ ...glass, px: 1.4, pt: 0.7, pb: 1, ...(alarm && { bgcolor: '#d9776a' }) }}>
       <Stack direction="row" sx={{ justifyContent: 'space-between', whiteSpace: 'nowrap', mb: 0.6 }}>
         <Typography sx={{ fontSize: 14, fontWeight: 700 }}>{name}</Typography>
         <Typography sx={{ fontSize: 14 }}>{value}</Typography>

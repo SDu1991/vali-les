@@ -25,7 +25,10 @@ export interface Tree {
   instance: number;
 }
 
-/** Участок леса 64 × 64 м с деревьями одной породы. Рисуется за один вызов видеокарты. */
+/** Сторона участка леса, м. */
+const CHUNK_SIZE = 40;
+
+/** Участок леса с деревьями одной породы. Рисуется за один вызов видеокарты. */
 export interface ForestChunk {
   key: string;
   species: number;
@@ -125,7 +128,9 @@ export const grandpaTree = plantForest();
 function splitIntoChunks(): ForestChunk[] {
   const map = new Map<string, ForestChunk>();
   for (const tree of trees) {
-    const key = `${Math.floor((tree.x + 320) / 64)}_${Math.floor((tree.z + 320) / 64)}_${tree.species}`;
+    const column = Math.floor((tree.x + 320) / CHUNK_SIZE);
+    const row = Math.floor((tree.z + 320) / CHUNK_SIZE);
+    const key = `${column}_${row}_${tree.species}`;
     let chunk = map.get(key);
     if (!chunk) {
       chunk = { key, species: tree.species, trees: [], mesh: null };

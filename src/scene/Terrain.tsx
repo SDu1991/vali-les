@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import {
   BufferAttribute, BufferGeometry, CanvasTexture, MeshLambertMaterial, SRGBColorSpace,
 } from 'three';
+import { withSoftLook } from '../game/models/materials.ts';
 import { groundMap } from '../game/world/groundMap.ts';
 import { CELL_SIZE, GRID_CELLS, WATER_LEVEL, WORLD_HALF, heights } from '../game/world/terrain.ts';
 
@@ -33,9 +34,11 @@ function createGroundMaterial(): MeshLambertMaterial {
   const map = new CanvasTexture(groundMap);
   map.colorSpace = SRGBColorSpace;
   map.anisotropy = 4;
-  const material = new MeshLambertMaterial({ map });
-  // Добавляем мелкую зернистость вблизи: сама картинка земли довольно грубая.
-  material.onBeforeCompile = (shader) => {
+  const material = withSoftLook(new MeshLambertMaterial({ map }), { rim: 0 });
+  const softLook = material.onBeforeCompile;
+  // Добавляем плавные пятна вблизи: сама картинка земли довольно грубая.
+  material.onBeforeCompile = (shader, renderer) => {
+    softLook.call(material, shader, renderer);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vGround;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGround = position;');
@@ -44,15 +47,23 @@ function createGroundMaterial(): MeshLambertMaterial {
         '#include <common>',
         `#include <common>
         varying vec3 vGround;
-        float grain(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }`,
+        float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float softNoise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = smoothstep(0.0, 1.0, fract(p));
+          return mix(
+            mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+            mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+        }`,
       )
       .replace(
         '#include <map_fragment>',
         `#include <map_fragment>
-        float speck = grain(floor(vGround.xz * 3.0)) * 0.5 + grain(floor(vGround.xz * 9.0)) * 0.5;
-        diffuseColor.rgb *= 0.9 + speck * 0.2;`,
+        float spots = softNoise(vGround.xz * 1.3) * 0.6 + softNoise(vGround.xz * 4.7) * 0.4;
+        diffuseColor.rgb *= 0.95 + spots * 0.1;`,
       );
   };
+  material.customProgramCacheKey = () => 'soft-ground';
   return material;
 }
 
@@ -66,7 +77,8 @@ export function Terrain() {
       <mesh position={[0, WATER_LEVEL, 190]} rotation-x={-Math.PI / 2}>
         <planeGeometry args={[420, 250]} />
         <meshPhongMaterial
-          color={0x3e5242} specular={0x99aa99} shininess={90} transparent opacity={0.78}
+          color={0x8cc4bd} specular={0xffffff} shininess={70} transparent opacity={0.72}
+          emissive={0x8cc4bd} emissiveIntensity={0.15}
         />
       </mesh>
     </>

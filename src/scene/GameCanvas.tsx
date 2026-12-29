@@ -1,5 +1,5 @@
 import { Canvas } from '@react-three/fiber';
-import { PCFShadowMap } from 'three';
+import { NeutralToneMapping, PCFShadowMap } from 'three';
 import { useGameStore } from '../store/gameStore.ts';
 import { AdaptiveQuality } from './AdaptiveQuality.tsx';
 import { CameraRig } from './CameraRig.tsx';
@@ -28,11 +28,11 @@ export function GameCanvas() {
   const quality = useGameStore((s) => s.quality);
   return (
     <Canvas
-      flat // без киношной коррекции цвета: рисуем цвета как есть
       shadows={{ type: PCFShadowMap }}
       dpr={Math.min(window.devicePixelRatio, PIXEL_RATIO[quality]!)}
       camera={{ fov: 58, near: 0.08, far: 620, position: [0, 8, 25] }}
-      gl={{ antialias: true, powerPreference: 'high-performance' }}
+      // Neutral мягко гасит пересветы и не меняет оттенки, в отличие от «киношных» режимов.
+      gl={{ antialias: true, powerPreference: 'high-performance', toneMapping: NeutralToneMapping }}
       style={{ position: 'fixed', inset: 0, touchAction: 'none' }}
     >
       <GameLoop />

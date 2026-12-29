@@ -83,7 +83,7 @@ export function Hurt() {
       key={hurtId}
       sx={{
         position: 'fixed', inset: 0, opacity: 0, pointerEvents: 'none',
-        background: 'radial-gradient(transparent 30%, #c3260a)',
+        background: 'radial-gradient(transparent 30%, #f0806e)',
         animation: `${fade} 0.6s ease-out`,
       }}
     />

@@ -32,6 +32,7 @@ const fragmentShader = /* glsl */ `
     float star = step(0.9985, hash(floor(direction * 170.0)));
     color += star * uNight * smoothstep(0.05, 0.3, direction.y) * 0.8;
     gl_FragColor = vec4(color, 1.0);
+    #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }
 `;
@@ -99,11 +100,11 @@ function Clouds() {
   const group = useRef<Group>(null!);
   const clouds = useMemo(createClouds, []);
   const material = useMemo(
-    () => new MeshLambertMaterial({ flatShading: true, fog: false, transparent: true }), [],
+    () => new MeshLambertMaterial({ fog: false, transparent: true }), [],
   );
 
   useFrame((_, delta) => {
-    material.emissive.setHex(0x8a949c).multiplyScalar(1 - daylight.night * 0.93);
+    material.emissive.setHex(0x9aa3aa).multiplyScalar(1 - daylight.night * 0.93);
     material.opacity = 0.9 - daylight.night * 0.45;
     for (const cloud of group.current.children) {
       cloud.position.x += Math.min(delta, 0.05) * 1.1;
@@ -117,7 +118,7 @@ function Clouds() {
         <group key={i} position={cloud.position}>
           {cloud.puffs.map((puff, k) => (
             <mesh key={k} position={puff.position} scale={[1, 0.42, 1]} material={material}>
-              <icosahedronGeometry args={[puff.size, 1]} />
+              <sphereGeometry args={[puff.size, 28, 20]} />
             </mesh>
           ))}
         </group>

@@ -52,12 +52,18 @@ function drawSign({ text, subtitle, width, height, background, color }: SignInfo
   canvas.width = 512;
   canvas.height = Math.round((512 * height) / width);
   const context = canvas.getContext('2d')!;
-  const ink = color ?? '#10231c';
-  context.fillStyle = background ?? '#f6f3ec';
-  context.fillRect(0, 0, canvas.width, canvas.height);
+  const ink = color ?? '#4a5f55';
+  // Табличка со скруглёнными углами.
+  const corner = Math.min(44, canvas.height * 0.24);
+  context.beginPath();
+  context.roundRect(2, 2, canvas.width - 4, canvas.height - 4, corner);
+  context.fillStyle = background ?? '#fffaf0';
+  context.fill();
+  context.beginPath();
+  context.roundRect(14, 14, canvas.width - 28, canvas.height - 28, corner * 0.72);
   context.strokeStyle = ink;
-  context.lineWidth = 10;
-  context.strokeRect(12, 12, canvas.width - 24, canvas.height - 24);
+  context.lineWidth = 7;
+  context.stroke();
   context.fillStyle = ink;
   context.textAlign = 'center';
   context.textBaseline = 'middle';
@@ -86,7 +92,10 @@ function Sign(props: SignInfo) {
   return (
     <mesh position={props.position} rotation-y={props.rotationY ?? 0}>
       <planeGeometry args={[props.width, props.height]} />
-      <meshLambertMaterial map={texture} side={DoubleSide} />
+      <meshLambertMaterial
+        map={texture} side={DoubleSide} alphaTest={0.5}
+        emissive={0xffffff} emissiveMap={texture} emissiveIntensity={0.25}
+      />
     </mesh>
   );
 }
@@ -121,7 +130,7 @@ function Campfire() {
     const near = Math.hypot(camera.position.x, camera.position.z) < 60;
     if (!near || screen === 'dialog' || Math.random() > delta * 22) return;
     burst(0, 0.35, 0, {
-      count: 1, color: Math.random() < 0.5 ? 0xff8a1c : 0xffc22e, size: 0.13, speed: 1.5,
+      count: 1, color: Math.random() < 0.5 ? 0xffab5e : 0xffd98a, size: 0.13, speed: 1.5,
       direction: [0, 1, 0], gravity: -1, life: 0.55, spread: 0.2,
     });
     if (Math.random() < 0.25) {

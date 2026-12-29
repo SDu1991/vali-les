@@ -31,7 +31,7 @@ export function Crosshair() {
         style={{ position: 'absolute', left: -27, top: -27 }}
       >
         <circle cx={27} cy={27} r={2.5} fill="#fff" stroke={colors.fir} strokeWidth={1.5} />
-        {target && <circle cx={27} cy={27} r={RADIUS} stroke="rgba(16,35,28,.55)" />}
+        {target && <circle cx={27} cy={27} r={RADIUS} stroke="rgba(43,70,60,.55)" />}
         <circle
           ref={ring} cx={27} cy={27} r={RADIUS} stroke={colors.saw} strokeDasharray={LENGTH}
           strokeDashoffset={LENGTH} transform="rotate(-90 27 27)"

@@ -22,13 +22,13 @@ const key = (
 
 /** Опорные точки суток: рассвет, день, закат, ночь. Между ними цвета плавно смешиваются. */
 const KEYS: Key[] = [
-  key(0, 0x6f9fc9, 0xffc79a, 0xffc58a, 1.7, 1.15),
-  key(0.09, 0x4b92d6, 0xcfe4ea, 0xfff0d2, 2.7, 1.5),
-  key(0.55, 0x4a90d2, 0xd3e5e6, 0xffecc8, 2.7, 1.5),
-  key(0.68, 0x54689f, 0xff9d5c, 0xff9a50, 2.1, 1.1),
-  key(0.76, 0x1b2850, 0x5a5178, 0x8aa0e0, 0.75, 0.72),
-  key(0.95, 0x141f44, 0x34456e, 0x8aa4ee, 0.75, 0.7),
-  key(1, 0x6f9fc9, 0xffc79a, 0xffc58a, 1.7, 1.15),
+  key(0, 0xa3c4e6, 0xffe0c8, 0xffdfbd, 1.5, 1.3),
+  key(0.09, 0x93cbf0, 0xeef7f6, 0xfff4e2, 2, 1.5),
+  key(0.55, 0x93c9ec, 0xf0f6f1, 0xfff1dc, 2, 1.5),
+  key(0.68, 0x9aa1d2, 0xffcaa3, 0xffc69b, 1.6, 1.3),
+  key(0.76, 0x46558c, 0x958dba, 0xb4c4f2, 0.8, 0.95),
+  key(0.95, 0x3e4c82, 0x7685b4, 0xb4c8f6, 0.8, 0.92),
+  key(1, 0xa3c4e6, 0xffe0c8, 0xffdfbd, 1.5, 1.3),
 ];
 
 const zoneFog = ZONES.map((zone) => new Color(zone.fogColor));
@@ -47,7 +47,7 @@ export const daylight = {
 };
 
 let fogTint = 0;
-const fogColor = new Color(0xcfe4ea);
+const fogColor = new Color(0xd9eef2);
 const tinted = new Color();
 
 export function updateDaylight(dt: number, zoneIndex: number): void {
@@ -79,6 +79,6 @@ export function updateDaylight(dt: number, zoneIndex: number): void {
   daylight.viewDistance = approach(daylight.viewDistance, zone.viewDistance, 0.8, dt);
   fogTint = approach(fogTint, zone.fogTint, 0.8, dt);
   fogColor.lerp(zoneFog[zoneIndex]!, Math.min(1, dt * 0.8));
-  tinted.copy(fogColor).multiplyScalar(1 - daylight.night * 0.78);
+  tinted.copy(fogColor).multiplyScalar(1 - daylight.night * 0.6);
   daylight.horizon.lerp(tinted, fogTint);
 }

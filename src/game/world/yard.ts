@@ -48,11 +48,11 @@ export interface SignInfo {
 }
 
 const yardSigns: SignInfo[] = [
-  { text: 'Лесная лавка', width: 5.2, height: 1.15, position: [-11, 3.55, -6.25], background: '#ffc22e' },
-  { text: 'Приёмка брёвен', width: 5.2, height: 1.15, position: [11, 3.55, -6.5], background: '#ff6a13' },
+  { text: 'Лесная лавка', width: 5.2, height: 1.15, position: [-11, 3.55, -6.25], background: '#ffdf94' },
+  { text: 'Приёмка брёвен', width: 5.2, height: 1.15, position: [11, 3.55, -6.5], background: '#ffb890' },
   { text: 'Точило', width: 1.5, height: 0.5, position: [3.6, 2.05, -14.5] },
-  { text: 'Бензин', width: 1.6, height: 0.55, position: [17.5, 2.05, 4], background: '#d8412a', color: '#f6f3ec' },
-  { text: 'Заказы', width: 2.3, height: 0.42, position: [0, 2.55, -17.45], background: '#ffc22e' },
+  { text: 'Бензин', width: 1.6, height: 0.55, position: [17.5, 2.05, 4], background: '#f29a8c', color: '#fffaf0' },
+  { text: 'Заказы', width: 2.3, height: 0.42, position: [0, 2.55, -17.45], background: '#ffdf94' },
 ];
 
 export interface SignPost {

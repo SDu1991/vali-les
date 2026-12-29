@@ -1,6 +1,7 @@
 import { useFrame } from '@react-three/fiber';
-import { useLayoutEffect, useRef } from 'react';
-import { Color, Euler, InstancedMesh, Matrix4, Quaternion, Vector3 } from 'three';
+import { useLayoutEffect, useMemo, useRef } from 'react';
+import { withSoftLook } from '../game/models/materials.ts';
+import { Color, Euler, InstancedMesh, Matrix4, MeshLambertMaterial, Quaternion, Vector3 } from 'three';
 import { PARTICLE_COUNT, particles } from '../game/systems/particles.ts';
 
 const matrix = new Matrix4();
@@ -12,6 +13,7 @@ const scale = new Vector3();
 /** Рисует все частицы из systems/particles.ts за один вызов видеокарты. */
 export function Particles() {
   const ref = useRef<InstancedMesh>(null!);
+  const material = useMemo(() => withSoftLook(new MeshLambertMaterial(), { rim: 0.5 }), []);
 
   useLayoutEffect(() => {
     const white = new Color(0xffffff);
@@ -38,8 +40,8 @@ export function Particles() {
 
   return (
     <instancedMesh ref={ref} args={[undefined, undefined, PARTICLE_COUNT]} frustumCulled={false}>
-      <boxGeometry />
-      <meshLambertMaterial />
+      <icosahedronGeometry args={[0.6, 1]} />
+      <primitive object={material} attach="material" />
     </instancedMesh>
   );
 }

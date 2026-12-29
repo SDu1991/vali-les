@@ -27,7 +27,7 @@ export function MainMenu() {
         position: 'fixed', inset: 0, justifyContent: 'flex-end', alignItems: 'flex-start',
         px: 'max(24px, 5vw)', pt: 3, pb: 'calc(30px + env(safe-area-inset-bottom, 0px))',
         background:
-          'linear-gradient(0deg, rgba(16,35,28,.94), rgba(16,35,28,.55) 42%, transparent 75%)',
+          'linear-gradient(0deg, rgba(43,70,60,.92), rgba(43,70,60,.45) 42%, transparent 75%)',
       }}
     >
       <Typography
@@ -67,7 +67,7 @@ export function MainMenu() {
 }
 
 const secondaryButton = {
-  bgcolor: colors.firLight, color: 'text.primary', '&:hover': { bgcolor: '#27493c' },
+  bgcolor: colors.firLight, color: 'text.primary', '&:hover': { bgcolor: '#48705f' },
 };
 
 /** Стирает игру только со второго нажатия, чтобы не потерять прогресс случайно. */

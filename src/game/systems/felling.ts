@@ -115,7 +115,7 @@ function land(fall: FallingTree): void {
     const x = landing.x + dx * at;
     const z = landing.z + dz * at;
     burst(x, groundHeight(x, z) + 0.2, z, {
-      count: 3, color: [0xb9a583, 0xcbbd9c], size: 0.15 * size, speed: 1.6,
+      count: 3, color: [0xe0d0b0, 0xece1c6], size: 0.15 * size, speed: 1.6,
       direction: [0, 0.5, 0], gravity: 1, life: 1.4, spread: 0.5, drag: 1.5,
     });
   }

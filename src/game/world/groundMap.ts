@@ -1,6 +1,6 @@
 import { ZONE, ZONES } from '../../data/zones.ts';
 import { lerp, noise, smoothstep } from '../core/math.ts';
-import { WATER_LEVEL, distanceToPath, groundGrain, groundHeight, zoneAt } from './terrain.ts';
+import { WATER_LEVEL, distanceToPath, groundHeight, zoneAt } from './terrain.ts';
 
 /** Размер картинки земли в пикселях: 1 пиксель на 1 метр. */
 export const MAP_SIZE = 640;
@@ -31,7 +31,7 @@ function drawGroundMap(): HTMLCanvasElement {
       const r = Math.hypot(x, z);
       const zone = zoneAt(x, z);
       const base = zoneColors[zone]!;
-      const shade = 0.86 + noise(x * 0.11, z * 0.11) * 0.2 + groundGrain(px, py) * 0.09;
+      const shade = 0.92 + noise(x * 0.11, z * 0.11) * 0.1 + noise(x * 0.03 + 7, z * 0.03) * 0.06;
       let color: Rgb = [base[0] * shade, base[1] * shade, base[2] * shade];
 
       // Тропы и утоптанный двор.
@@ -39,19 +39,18 @@ function drawGroundMap(): HTMLCanvasElement {
       const yardEdge = r + (noise(x * 0.3, z * 0.3) - 0.5) * 7;
       const dirt = Math.max(1 - smoothstep(1.3, 2.7, path), 1 - smoothstep(15, 21, yardEdge));
       if (dirt > 0) {
-        const light = (0.9 + groundGrain(px, py + 7) * 0.16) * (zone === ZONE.north ? 1.25 : 1);
-        const blue = zone === ZONE.north ? 94 : 82;
-        color = mix(color, [164 * light, 127 * light, blue * light], dirt);
+        const light = 0.95 + noise(x * 0.4, z * 0.4) * 0.08;
+        color = mix(color, [216 * light, 189 * light, 152 * light], dirt);
       }
       // Ил у воды.
       if (zone === ZONE.swamp) {
         const h = groundHeight(x, z);
         if (h < WATER_LEVEL + 0.35) {
-          color = mix(color, [52, 62, 44], smoothstep(WATER_LEVEL + 0.35, WATER_LEVEL - 0.1, h));
+          color = mix(color, [122, 142, 116], smoothstep(WATER_LEVEL + 0.35, WATER_LEVEL - 0.1, h));
         }
       }
       // Камень по краю карты.
-      if (r > 292) color = mix(color, [125, 122, 116], smoothstep(292, 312, r));
+      if (r > 292) color = mix(color, [196, 194, 188], smoothstep(292, 312, r));
 
       image.data.set([color[0], color[1], color[2], 255], (py * MAP_SIZE + px) * 4);
     }

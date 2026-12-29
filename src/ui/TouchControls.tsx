@@ -126,7 +126,7 @@ function Joystick() {
           left: 'calc(22px + env(safe-area-inset-left, 0px))',
           bottom: 'calc(34px + env(safe-area-inset-bottom, 0px))',
           '@media (max-height: 480px)': { bottom: 16 },
-          bgcolor: 'rgba(16,35,28,.35)', border: '3px solid rgba(246,243,236,.45)',
+          bgcolor: 'rgba(43,70,60,.35)', border: '3px solid rgba(246,243,236,.45)',
         }}
       >
         <Box

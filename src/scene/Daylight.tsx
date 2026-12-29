@@ -3,6 +3,7 @@ import { useMemo, useRef } from 'react';
 import { DirectionalLight, Fog, HemisphereLight, Object3D, PointLight, SpotLight } from 'three';
 import { clock } from '../game/core/clock.ts';
 import { approach } from '../game/core/math.ts';
+import { softLook } from '../game/models/materials.ts';
 import { daylight } from '../game/systems/daylight.ts';
 import { player } from '../game/systems/player.ts';
 import { quad } from '../game/systems/quad.ts';
@@ -35,6 +36,10 @@ export function Daylight() {
     sun.current.color.copy(daylight.sun);
     sun.current.intensity = daylight.sunPower;
     ambient.current.intensity = daylight.ambient;
+    // Ночью предметы светятся слабее, иначе темнота пропадёт.
+    softLook.uGlow.value = 0.28 - night * 0.17;
+    softLook.uRim.value = 0.35 - night * 0.1;
+    softLook.uRimColor.value.copy(daylight.sun);
 
     fog.current.color.copy(daylight.horizon);
     fog.current.far = viewDistance * (1 - night * 0.2);
@@ -53,7 +58,7 @@ export function Daylight() {
   return (
     <>
       <fog ref={fog} attach="fog" args={[0xb9d3dc, 20, 200]} />
-      <hemisphereLight ref={ambient} args={[0xdfeffa, 0x6d6a3e, 1.5]} />
+      <hemisphereLight ref={ambient} args={[0xeaf4ff, 0xe3d6b4, 1.5]} />
       <primitive object={sunTarget} />
       <directionalLight
         ref={sun}
@@ -62,6 +67,8 @@ export function Daylight() {
         shadow-mapSize={[SHADOW_MAP, SHADOW_MAP]}
         shadow-bias={-0.0006}
         shadow-normalBias={0.06}
+        shadow-radius={3.5}
+        shadow-intensity={0.72} // мягкая полупрозрачная тень, а не чёрная
       >
         <orthographicCamera
           attach="shadow-camera"

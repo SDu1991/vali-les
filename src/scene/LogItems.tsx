@@ -64,12 +64,12 @@ function Mark({ mark, quaternion, woodColor }: MarkProps) {
   return (
     <group position={mark.position} quaternion={quaternion}>
       <mesh ref={core} castShadow>
-        <cylinderGeometry args={[r * 0.97, r * 0.97, 0.12, 14]} />
-        <meshLambertMaterial color={woodColor} flatShading />
+        <cylinderGeometry args={[r * 0.97, r * 0.97, 0.12, 36]} />
+        <meshLambertMaterial color={woodColor} emissive={woodColor} emissiveIntensity={0.25} />
       </mesh>
       <mesh ref={ring}>
-        <cylinderGeometry args={[r * 1.05, r * 1.05, 0.045, 14]} />
-        <meshLambertMaterial color={0xff6a13} flatShading />
+        <cylinderGeometry args={[r * 1.05, r * 1.05, 0.045, 36]} />
+        <meshLambertMaterial color={0xff9d5c} emissive={0xff9d5c} emissiveIntensity={0.45} />
       </mesh>
     </group>
   );

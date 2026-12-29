@@ -65,7 +65,7 @@ function drawMap(context: CanvasRenderingContext2D): void {
   dot(0, 0, colors.leaf, 15);
   label('Двор', toPixel(0), toPixel(-16), title(30), colors.leaf);
   if (save.gear.quad) {
-    dot(quad.x, quad.z, '#e0402a', 12);
+    dot(quad.x, quad.z, '#f08a7a', 12);
     label('Квадроцикл', toPixel(quad.x), toPixel(quad.z + 20), title(26));
   }
 

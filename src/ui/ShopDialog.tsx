@@ -125,7 +125,7 @@ function ProductCard({ product, money, onBuy }: ProductCardProps) {
   const missing = itemPrice(product.item) - money;
   return (
     <Card sx={{ display: 'flex', flexDirection: 'column' }}>
-      {image && <CardMedia component="img" image={image} alt="" sx={{ height: 112, objectFit: 'contain', bgcolor: '#d9c08f' }} />}
+      {image && <CardMedia component="img" image={image} alt="" sx={{ height: 112, objectFit: 'contain', bgcolor: '#f6e8cc' }} />}
       <CardContent sx={{ flex: 1, pb: 0.5 }}>
         <Typography variant="h3" gutterBottom>{product.name}</Typography>
         <Typography variant="body2" sx={{ color: 'text.secondary', mb: 1 }}>{product.description}</Typography>

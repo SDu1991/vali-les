@@ -4,26 +4,26 @@ const display = '"Russo One", "Rubik Variable", system-ui, sans-serif';
 
 /** Цвета леса: хвоя, береста, опилки и осенний лист. */
 export const colors = {
-  fir: '#10231c',
-  firLight: '#1b382d',
-  birch: '#f6f3ec',
-  saw: '#ff6a13',
-  leaf: '#ffc22e',
-  moss: '#8fd14f',
+  fir: '#2b463c',
+  firLight: '#3a5a4d',
+  birch: '#fffaf0',
+  saw: '#ff9d6b',
+  leaf: '#ffd98a',
+  moss: '#a9dc8a',
   /** Полупрозрачная подложка панелей поверх игры. */
-  glass: 'rgba(16, 35, 28, 0.8)',
+  glass: 'rgba(43, 70, 60, 0.82)',
 };
 
 export const theme = createTheme({
   palette: {
     mode: 'dark',
-    primary: { main: colors.saw, contrastText: '#1c0c02' },
-    secondary: { main: colors.leaf, contrastText: '#231800' },
+    primary: { main: colors.saw, contrastText: '#4a2a18' },
+    secondary: { main: colors.leaf, contrastText: '#4a3a14' },
     success: { main: colors.moss },
     background: { default: colors.fir, paper: colors.fir },
-    text: { primary: colors.birch, secondary: '#d5dfd6' },
+    text: { primary: colors.birch, secondary: '#dfe9e1' },
   },
-  shape: { borderRadius: 12 },
+  shape: { borderRadius: 14 },
   typography: {
     fontFamily: '"Rubik Variable", system-ui, sans-serif',
     h1: { fontFamily: display, lineHeight: 1.05 },

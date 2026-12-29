@@ -67,7 +67,7 @@ function drawMinimap(context: CanvasRenderingContext2D): void {
   dot(YARD.shop.x, YARD.shop.z + 2, colors.leaf, 7);
   dot(YARD.sawmill.x, YARD.sawmill.z + 2, colors.saw, 7);
   if (Math.hypot(player.x, player.z) > 60) dot(0, 0, colors.birch, 9, true);
-  if (session.save.gear.quad && !quad.riding) dot(quad.x, quad.z, '#e0402a', 8, true);
+  if (session.save.gear.quad && !quad.riding) dot(quad.x, quad.z, '#f08a7a', 8, true);
   if (guide.goal.place) dot(guide.goal.place.x, guide.goal.place.z, colors.leaf, 9, true);
 
   // Стрелка игрока.

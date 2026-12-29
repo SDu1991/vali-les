@@ -8,6 +8,7 @@ import { TREE_MODELS } from '../game/models/treeModels.ts';
 import { makeForestProps } from '../game/models/yardModel.ts';
 import { daylight } from '../game/systems/daylight.ts';
 import { forestChunks, syncTreeInstance, type ForestChunk } from '../game/world/forest.ts';
+import { useGameStore } from '../store/gameStore.ts';
 
 /**
  * Больше 4000 деревьев. Рисовать каждое отдельной моделью слишком дорого,
@@ -25,13 +26,22 @@ export function Forest() {
       {forestChunks.map((chunk) => (
         <Chunk key={chunk.key} chunk={chunk} />
       ))}
-      <mesh geometry={props} material={solidMaterial} castShadow receiveShadow dispose={null} />
+      {props.map((geometry, i) => (
+        <mesh
+          key={i} geometry={geometry} material={solidMaterial} castShadow receiveShadow dispose={null}
+        />
+      ))}
     </>
   );
 }
 
-const DETAIL_DISTANCE = 30;
-const SHADOW_DISTANCE = 44;
+/** До какого расстояния рисовать подробную и среднюю модель дерева, м. На телефоне ближе. */
+const isPhone = matchMedia('(pointer: coarse)').matches;
+const NEAR_DISTANCE = isPhone ? 5 : 12;
+const MIDDLE_DISTANCE = isPhone ? 24 : 48;
+const SHADOW_DISTANCE = 40;
+/** При низком качестве подробные модели видны ещё ближе. */
+const QUALITY_SCALE = [1, 0.75, 0.5, 0.3];
 
 function Chunk({ chunk }: { chunk: ForestChunk }) {
   const ref = useRef<InstancedMesh>(null!);
@@ -63,14 +73,18 @@ function Chunk({ chunk }: { chunk: ForestChunk }) {
       Math.hypot(camera.position.x - center.x, camera.position.z - center.z) - radius;
     const mesh = ref.current;
     mesh.visible = distance < daylight.viewDistance; // Дальше всё скрыто туманом.
-    mesh.geometry = distance < DETAIL_DISTANCE ? model.detailed : model.simple;
+    const scale = QUALITY_SCALE[useGameStore.getState().quality]!;
+    mesh.geometry =
+      distance < NEAR_DISTANCE * scale ? model.near
+      : distance < MIDDLE_DISTANCE * scale ? model.middle
+      : model.far;
     mesh.castShadow = distance < SHADOW_DISTANCE;
   });
 
   return (
     <instancedMesh
       ref={ref}
-      args={[model.detailed, swayMaterial, chunk.trees.length]}
+      args={[model.near, swayMaterial, chunk.trees.length]}
       receiveShadow
       dispose={null}
     />

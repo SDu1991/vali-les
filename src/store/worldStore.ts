@@ -122,11 +122,11 @@ interface WorldStore {
   stumps: Stump[];
 }
 
-const EMPTY: WorldStore = {
+const emptyWorld = (): WorldStore => ({
   cutting: [], falling: [], trunks: [], loose: [], flying: [], stumps: [],
-};
+});
 
-export const useWorldStore = create<WorldStore>()(() => EMPTY);
+export const useWorldStore = create<WorldStore>()(emptyWorld);
 
 export const world = (): WorldStore => useWorldStore.getState();
 
@@ -146,6 +146,11 @@ export function removeItem<K extends ListName>(list: K, item: Item<K>): void {
 /** Сообщает React, что внутри списка что-то изменилось и его надо перерисовать. */
 export function touchList(list: ListName): void {
   useWorldStore.setState((s) => ({ [list]: [...s[list]] }) as Partial<WorldStore>);
+}
+
+/** Убирает из леса все стволы, брёвна и пни. */
+export function clearWorld(): void {
+  useWorldStore.setState(emptyWorld());
 }
 
 let nextId = 1;

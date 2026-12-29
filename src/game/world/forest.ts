@@ -157,3 +157,12 @@ export function syncTreeInstance(tree: Tree): void {
   mesh.setMatrixAt(tree.instance, matrix);
   mesh.instanceMatrix.needsUpdate = true;
 }
+
+/** Возвращает на место все срубленные деревья. */
+export function regrowForest(): void {
+  for (const tree of trees) {
+    if (tree.state === 'standing') continue;
+    tree.state = 'standing';
+    syncTreeInstance(tree);
+  }
+}

@@ -1,9 +1,10 @@
 import { flashHurt, useGameStore, type DialogId } from '../../store/gameStore.ts';
 import { createNewSave } from '../../store/save.ts';
+import { clearWorld } from '../../store/worldStore.ts';
 import { setEngine, setMuted, unlockAudio } from '../core/audio.ts';
-import { advanceClock } from '../core/clock.ts';
+import { advanceClock, clearPending } from '../core/clock.ts';
 import { capturePointer, input, releasePointer, resetInput } from '../core/input.ts';
-import { grandpaTree } from '../world/forest.ts';
+import { grandpaTree, regrowForest } from '../world/forest.ts';
 import { updateDaylight } from './daylight.ts';
 import { fillOrders } from './economy.ts';
 import { updateFalling, updateRegrowth } from './felling.ts';
@@ -13,7 +14,7 @@ import { updateParticles } from './particles.ts';
 import { player, resetPlayer, settleCamera, updateLook, updateWalking } from './player.ts';
 import { parkQuad, quad, updateDriving } from './quad.ts';
 import { commit, isSawInHands, session } from './session.ts';
-import { fixTool, hands, switchTool, updateCuttingTrees, updateTool } from './toolUse.ts';
+import { fixTool, hands, refreshHands, switchTool, updateCuttingTrees, updateTool } from './toolUse.ts';
 import { currentZone, updateZone } from './zones.ts';
 
 /** Главный файл движка: запуск, пауза, окна и порядок обновления систем. */
@@ -121,13 +122,21 @@ export function toggleSound(): void {
   commit();
 }
 
-/** Стирает сохранение. Страница перезагружается, и лес вырастает заново. */
+/** Стирает сохранение и заново выращивает лес. */
 export function restart(): void {
-  const { muted } = session.save;
-  session.save = { ...createNewSave(), muted };
+  const save = { ...createNewSave(), muted: session.save.muted };
+  session.save = save;
+  clearPending();
+  clearWorld();
+  regrowForest();
   resetPlayer();
+  quad.riding = false;
+  currentZone.index = 0;
+  hands.target = null;
+  fillOrders(save);
+  refreshHands();
+  updateDaylight(0, 0);
   commit();
-  location.reload();
 }
 
 export function runAction(): void {

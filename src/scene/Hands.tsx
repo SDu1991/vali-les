@@ -1,16 +1,25 @@
 import { createPortal, useFrame, useThree } from '@react-three/fiber';
-import { useEffect, useMemo, useRef } from 'react';
-import { DirectionalLight, Group, HemisphereLight, Mesh, PerspectiveCamera, Scene } from 'three';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import {
+  DirectionalLight, Group, HemisphereLight, Matrix4, Mesh, Object3D, PerspectiveCamera, Quaternion, Scene, Vector3,
+} from 'three';
 import { clock } from '../game/core/clock.ts';
-import { approach, randomRange, smoothstep } from '../game/core/math.ts';
-import { solidMaterial, glossyMaterial } from '../game/models/materials.ts';
-import { makeArm, makeAxe, makeSaw } from '../game/models/toolModels.ts';
+import { approach, clamp, randomRange } from '../game/core/math.ts';
+import { glossyMaterial, solidMaterial } from '../game/models/materials.ts';
+import { supplyModel } from '../game/models/supplyModels.ts';
+import { ARM, makeAxe, makeFist, makeForearm, makePalm, makeSaw, makeUpperArm } from '../game/models/toolModels.ts';
+import { HANDLEBAR } from '../game/models/vehicleModels.ts';
 import { daylight } from '../game/systems/daylight.ts';
+import { gesture, gestureProgress } from '../game/systems/gestures.ts';
 import { player } from '../game/systems/player.ts';
 import { quad } from '../game/systems/quad.ts';
+import { session } from '../game/systems/session.ts';
 import { hands } from '../game/systems/toolUse.ts';
 import { useGameStore } from '../store/gameStore.ts';
 import { FRAME_ORDER } from './frameOrder.ts';
+import {
+  AXE_IDLE, AXE_RUN, AXE_SHARPEN, SAW_CUT, SAW_IDLE, SAW_POUR, SAW_RUN, Spring, bendArm, mix, newPose, swingPose,
+} from './handPoses.ts';
 
 /**
  * Руки с инструментом живут в отдельной сцене и рисуются поверх мира.
@@ -37,118 +46,332 @@ export function HandsLayer() {
     gl.render(scene, camera);
   }, FRAME_ORDER.render);
 
-  return createPortal(<Hands portrait={width < height} />, scene);
+  return createPortal(<Hands portrait={width < height} lens={camera} />, scene);
 }
 
-type Triple = [number, number, number];
-interface Grip {
-  position: Triple;
-  rotation: Triple;
+/** Что сейчас в руках. Отстаёт от сохранения: старый инструмент сначала опускаем. */
+interface Held {
+  isSaw: boolean;
+  level: number;
 }
 
-/** Как руки держат топор и пилу: первая рука правая. */
-const AXE_GRIP: [Grip, Grip] = [
-  { position: [0, 0.06, 0], rotation: [-1, 0, 0.35] },
-  { position: [0, 0.3, 0], rotation: [-0.75, 0, -0.75] },
-];
-const SAW_GRIP: [Grip, Grip] = [
-  { position: [0, 0, 0.33], rotation: [-1.1, 0, 0.35] },
-  { position: [-0.02, 0.25, -0.04], rotation: [-0.62, 0, -0.42] },
-];
+const readHeld = (): Held => {
+  const { tool, saw, axe } = session.save;
+  const isSaw = tool === 'saw' && saw > 0;
+  return { isSaw, level: isSaw ? saw : axe };
+};
 
-function Hands({ portrait }: { portrait: boolean }) {
+/** Плечи: чуть ниже и позади камеры. Индекс 0 правая рука, 1 левая. */
+const SHOULDERS = [new Vector3(0.25, -0.46, 0.02), new Vector3(-0.25, -0.46, 0.02)];
+const ELBOW_SIDES = [new Vector3(0.75, -1, 0.25), new Vector3(-0.75, -1, 0.25)];
+/** Куда смотрит рукоять под каждой рукой у пилы: задняя ручка стоит, верхняя лежит. */
+const SAW_GRIPS = [new Vector3(0, -0.03, 0.32), new Vector3(0, 0.24, -0.03)];
+const UP = new Vector3(0, 1, 0);
+const LYING = new Quaternion().setFromUnitVectors(UP, new Vector3(0, 0, -1));
+
+interface ArmParts {
+  upper: RefObject<Mesh>;
+  fore: RefObject<Mesh>;
+  fist: RefObject<Mesh>;
+}
+
+function Hands({ portrait, lens }: { portrait: boolean; lens: PerspectiveCamera }) {
+  const [held, setHeld] = useState(readHeld);
   const rig = useRef<Group>(null!);
+  const tool = useRef<Group>(null!);
   const chain = useRef<Mesh>(null);
+  const item = useRef<Mesh>(null!);
   const ambient = useRef<HemisphereLight>(null!);
   const sun = useRef<DirectionalLight>(null!);
-  /** Насколько пила опущена в рез, 0…1. */
-  const pressing = useRef(0);
+  const arms = [useArm(), useArm()];
 
-  const axe = useGameStore((s) => s.save.axe);
-  const saw = useGameStore((s) => s.save.saw);
-  const isSaw = useGameStore((s) => s.save.tool === 'saw' && s.save.saw > 0);
-  const arm = useMemo(makeArm, []);
-  const axeModel = useMemo(() => makeAxe(axe), [axe]);
-  const sawModel = useMemo(() => (saw ? makeSaw(saw) : null), [saw]);
+  const shapes = useMemo(
+    () => ({ upper: makeUpperArm(), fore: makeForearm(), fists: [makeFist(1), makeFist(-1)], palm: makePalm() }), [],
+  );
+  const axeModel = useMemo(() => (held.isSaw ? null : makeAxe(held.level)), [held]);
+  const sawModel = useMemo(() => (held.isSaw ? makeSaw(held.level) : null), [held]);
+  const motion = useMemo(createMotion, []);
 
-  useFrame((_, delta) => {
+  useFrame(({ camera }, delta) => {
+    const dt = Math.min(delta, 0.05);
     ambient.current.intensity = 1.5 - daylight.night * 0.7;
     sun.current.intensity = 1.9 - daylight.night * 1.2;
     sun.current.color.copy(daylight.sun);
-    rig.current.visible = !quad.riding;
-    const narrow = portrait ? 0.72 : 1;
+
+    // Смена инструмента: опускаем старый, под экраном меняем, поднимаем новый.
+    const wanted = readHeld();
+    const same = wanted.isSaw === held.isSaw && wanted.level === held.level;
+    motion.lowered = clamp(motion.lowered + (same ? -dt * 4 : dt * 7), 0, 1);
+    if (!same && motion.lowered >= 1) setHeld(wanted);
+
+    motion.update(dt, held.isSaw);
+    const { pose, targets, turns } = motion;
     rig.current.scale.setScalar(portrait ? 0.84 : 1);
-    if (isSaw) {
-      pressing.current = approach(pressing.current, hands.saw === 'cutting' ? 1 : 0, 9, delta);
-      poseSaw(rig.current, pressing.current, narrow);
-      if (chain.current && hands.saw !== 'idle') chain.current.position.z = -((clock.time * 2.4) % 0.05);
-    } else {
-      poseAxe(rig.current, narrow);
+    rig.current.position.x = portrait ? -0.06 : 0;
+
+    tool.current.visible = !quad.riding;
+    tool.current.position.copy(pose.position);
+    tool.current.quaternion.copy(pose.turn);
+    const size = held.isSaw ? 0.74 : 1;
+
+    // Где на инструменте лежат ладони.
+    for (let i = 0; i < 2; i++) {
+      if (held.isSaw) targets[i]!.copy(SAW_GRIPS[i]!).multiplyScalar(size);
+      else targets[i]!.set(0, i === 0 ? pose.slide : 0.05, 0);
+      targets[i]!.applyQuaternion(pose.turn).add(pose.position);
+      turns[i]!.copy(pose.turn);
     }
+    // Верхняя ручка пилы лежит вдоль неё.
+    if (held.isSaw) turns[1]!.multiply(LYING);
+    const free = quad.riding ? holdHandlebar(camera, lens, motion) : moveFreeHand(motion, item.current);
+
+    arms.forEach((arm, i) => placeArm(arm, i, motion, i === 1 && free));
+    const left = arms[1]!.fist.current;
+    left.geometry = free && gesture.kind === 'reach' ? shapes.palm : shapes.fists[1]!;
+    if (chain.current && hands.saw !== 'idle') chain.current.position.z = -((clock.time * 2.4) % 0.05);
   });
 
-  const grips = isSaw ? SAW_GRIP : AXE_GRIP;
   return (
     <>
       <hemisphereLight ref={ambient} args={[0xf4f8ff, 0xe6cfae, 1.5]} />
       <directionalLight ref={sun} position={[-1, 2, 1]} />
       <group ref={rig} dispose={null}>
-        <group scale={isSaw ? 0.74 : 1}>
-          {isSaw && sawModel ? (
-            <>
+        <group ref={tool}>
+          {sawModel && (
+            <group scale={0.74}>
               <mesh geometry={sawModel.body} material={glossyMaterial} dispose={null} />
               <mesh ref={chain} geometry={sawModel.chain} material={solidMaterial} dispose={null} />
-            </>
-          ) : (
-            <mesh geometry={axeModel} material={glossyMaterial} dispose={null} />
+            </group>
           )}
-          {grips.map((grip, i) => (
-            <mesh key={i} geometry={arm} material={solidMaterial} {...grip} />
-          ))}
+          {axeModel && <mesh geometry={axeModel} material={glossyMaterial} dispose={null} />}
         </group>
+        <mesh ref={item} material={solidMaterial} visible={false} />
+        {arms.map((arm, i) => (
+          <group key={i}>
+            <mesh ref={arm.upper} geometry={shapes.upper} material={solidMaterial} />
+            <mesh ref={arm.fore} geometry={shapes.fore} material={solidMaterial} />
+            <mesh ref={arm.fist} geometry={shapes.fists[i]!} material={solidMaterial} />
+          </group>
+        ))}
       </group>
     </>
   );
 }
 
-/** Покачивание при ходьбе и опускание рук при смене инструмента. */
-function walkSway(): { side: number; down: number } {
-  const amount = Math.min(1, player.speed / 4);
-  return {
-    side: Math.sin(player.walked * 1.5) * 0.012 * amount,
-    down: Math.abs(Math.cos(player.walked * 1.5)) * 0.014 * amount + hands.switching ** 2 * 0.7,
+function useArm(): ArmParts {
+  return { upper: useRef<Mesh>(null!), fore: useRef<Mesh>(null!), fist: useRef<Mesh>(null!) };
+}
+
+type Motion = ReturnType<typeof createMotion>;
+
+/** Вся механика рук: инерция, шаг, дыхание, удар. Помнит прошлый кадр. */
+function createMotion() {
+  const pose = newPose();
+  const rest = newPose();
+  const work = newPose();
+  // Инструмент тяжёлый: при повороте головы он отстаёт, а потом догоняет.
+  const swayX = new Spring(90, 13);
+  const swayY = new Spring(90, 13);
+  const roll = new Spring(70, 10);
+  const bump = new Spring(160, 13);
+  const flinch = new Spring(130, 12);
+  const tilt = new Quaternion();
+  const last = { yaw: player.yaw, pitch: player.pitch, airborne: false, fall: 0, hurt: 0 };
+  let run = 0;
+  let walk = 0;
+  let cutting = 0;
+
+  const motion = {
+    pose, lowered: 1,
+    targets: [new Vector3(), new Vector3()],
+    turns: [new Quaternion(), new Quaternion()],
+
+    update(dt: number, isSaw: boolean): void {
+      const playing = useGameStore.getState().screen === 'play';
+      const onFoot = !quad.riding;
+      const sprint = player.sprinting && player.speed > 6 && hands.swing < 0 && hands.saw === 'idle' && gestureProgress() < 0;
+      run = approach(run, sprint && !player.airborne ? 1 : 0, 6, dt);
+      walk = approach(walk, onFoot && !player.airborne ? Math.min(1, player.speed / 5) : 0, 8, dt);
+      cutting = approach(cutting, hands.saw === 'cutting' ? 1 : 0, 9, dt);
+
+      if (isSaw) {
+        mix(rest, SAW_IDLE, SAW_RUN, run);
+        mix(pose, rest, SAW_CUT, cutting);
+      } else {
+        mix(rest, AXE_IDLE, AXE_RUN, run);
+        if (hands.swing >= 0) swingPose(pose, rest, hands.variant, hands.swing, hands.landed);
+        else mix(pose, rest, rest, 0);
+      }
+      workOnTool(pose, isSaw);
+
+      // Поворот взгляда.
+      const turnX = wrapAngle(player.yaw - last.yaw) / Math.max(dt, 0.004);
+      const turnY = (player.pitch - last.pitch) / Math.max(dt, 0.004);
+      last.yaw = player.yaw;
+      last.pitch = player.pitch;
+      const lagX = swayX.update(clamp(turnX * 0.016, -0.09, 0.09), dt);
+      const lagY = swayY.update(clamp(-turnY * 0.014, -0.07, 0.07), dt);
+
+      // Прыжок и приземление: руки подбрасывает, а потом роняет.
+      if (player.airborne) last.fall = Math.min(last.fall, player.velocityY);
+      if (last.airborne && !player.airborne) {
+        bump.speed -= clamp(-last.fall * 0.22, 0.3, 2.2);
+        last.fall = 0;
+      }
+      last.airborne = player.airborne;
+      const drop = bump.update(player.airborne ? clamp(-player.velocityY * 0.012, -0.06, 0.07) : 0, dt);
+
+      // Вздрагиваем от боли.
+      const { hurtId } = useGameStore.getState();
+      if (hurtId !== last.hurt) {
+        last.hurt = hurtId;
+        flinch.speed += 1.6;
+      }
+      const pain = flinch.update(0, dt);
+
+      // Шаг: руки описывают восьмёрку, на бегу шире.
+      const step = player.walked * (sprint ? 1.12 : 1.42);
+      const stride = walk * (0.6 + run * 1.5) * (hands.swing < 0 ? 1 : 0.35);
+      const stepX = Math.sin(step) * 0.016 * stride;
+      const stepY = -Math.abs(Math.cos(step)) * 0.019 * stride;
+
+      // Дыхание: чем меньше сил, тем чаще и глубже.
+      const { stamina } = session.save.vitals;
+      const tired = session.save.survival ? 1 - stamina / 100 : 0;
+      const breath = Math.sin(clock.time * (1.5 + tired * 3)) * (0.004 + tired * 0.011);
+      const drift = Math.sin(clock.time * 0.7) * 0.003;
+
+      const buzz = !isSaw || !playing || quad.riding ? 0 : hands.saw === 'idle' ? 0.0016 : hands.saw === 'cutting' ? 0.005 : 0.0035;
+      const low = motion.lowered ** 2;
+      pose.position.x += lagX + stepX + drift + randomRange(-buzz, buzz);
+      pose.position.y += lagY + stepY + breath + drop - low * 0.75 - pain * 0.12 + randomRange(-buzz, buzz);
+      pose.position.z += pain * 0.1 + (player.speed > 1 ? walk * 0.012 : 0);
+      const lean = roll.update(clamp(turnX * 0.035, -0.22, 0.22) + Math.sin(step) * 0.035 * stride, dt);
+      pose.turn.premultiply(tilt.setFromAxisAngle(FORWARD, lean + pain * 0.4));
+      pose.turn.premultiply(tilt.setFromAxisAngle(RIGHT, lagY * 1.5 + drop * 0.8 - low * 0.8));
+    },
   };
-}
 
-function poseSaw(rig: Group, pressing: number, narrow: number): void {
-  const { side, down } = walkSway();
-  const running = useGameStore.getState().screen === 'play';
-  const buzz = !running ? 0 : hands.saw === 'idle' ? 0.0018 : 0.006;
-  rig.position.set(
-    (0.27 - pressing * 0.1) * narrow + side + randomRange(-buzz, buzz),
-    -0.34 - down + pressing * 0.06 + randomRange(-buzz, buzz),
-    -0.56 - pressing * 0.13,
-  );
-  rig.rotation.set(0.1 - hands.switching ** 2 * 0.7, 0.16 + pressing * 0.12, -pressing * 0.5);
-}
-
-function poseAxe(rig: Group, narrow: number): void {
-  const { side, down } = walkSway();
-  const t = hands.swing;
-  let windUp = 0; // отвели топор назад
-  let hit = 0; // топор в дереве
-  if (t >= 0) {
-    windUp = t < 0.34 ? smoothstep(0, 0.34, t) : 1 - smoothstep(0.34, 0.54, t);
-    hit = t < 0.34 ? 0 : t < 0.56 ? smoothstep(0.34, 0.56, t) : 1 - smoothstep(0.6, 1, t);
+  /** Заточка и заправка: инструмент подносим к себе. */
+  function workOnTool(target: typeof pose, isSaw: boolean): void {
+    const t = gestureProgress();
+    if (t < 0 || (gesture.kind !== 'sharpen' && gesture.kind !== 'pour')) return;
+    const near = Math.sin(clamp(Math.min(t, 1 - t) * 5, 0, 1) * Math.PI * 0.5);
+    mix(work, target, isSaw ? SAW_POUR : AXE_SHARPEN, near);
+    mix(target, work, work, 0);
   }
-  rig.position.set(
-    (0.36 + windUp * 0.13 - hit * 0.26) * narrow + side,
-    -0.56 - down + windUp * 0.13 + hit * 0.13,
-    -0.78 + windUp * 0.12 - hit * 0.12,
-  );
-  rig.rotation.set(
-    -0.28 + windUp * 0.35 - hit * 0.62,
-    -0.12 - windUp * 0.75 + hit * 0.5,
-    -0.05 - windUp * 0.42 + hit * 1.05,
-  );
+  return motion;
+}
+
+const FORWARD = new Vector3(0, 0, 1);
+const RIGHT = new Vector3(1, 0, 0);
+const wrapAngle = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
+
+const goal = new Vector3();
+const goalTurn = new Quaternion();
+
+/** Левая рука отпускает инструмент и делает своё дело. Возвращает true, если она занята. */
+function moveFreeHand({ targets, turns, pose }: Motion, item: Mesh): boolean {
+  const t = gestureProgress();
+  item.visible = false;
+  if (t < 0) return false;
+  const out = Math.sin(clamp(Math.min(t, 1 - t) * 4, 0, 1) * Math.PI * 0.5);
+  goalTurn.identity();
+  switch (gesture.kind) {
+    case 'reach': {
+      // Быстро вперёд, на миг сжать и назад.
+      const far = Math.sin(t * Math.PI);
+      goal.set(-0.13 + far * 0.1, -0.42 + far * 0.2, -0.4 - far * 0.32);
+      goalTurn.setFromAxisAngle(RIGHT, -1.15);
+      break;
+    }
+    case 'eat':
+    case 'heal':
+    case 'drink': {
+      // Подносим ко рту и чуть покачиваем: жуём или глотаем.
+      const close = clamp(t * 3.2, 0, 1) - clamp(t * 4 - 3, 0, 1);
+      const chew = Math.sin(clock.time * 17) * 0.008 * (gesture.kind === 'eat' ? 1 : 0.3);
+      goal.set(-0.18 + close * 0.09, -0.52 + close * 0.34 + chew, -0.55 + close * 0.1);
+      goalTurn.setFromAxisAngle(RIGHT, gesture.kind === 'drink' ? close * 1.1 : 0.2);
+      item.visible = true;
+      item.geometry = supplyModel(gesture.item ?? 'flask');
+      item.scale.setScalar(gesture.kind === 'drink' ? 0.3 : 0.24);
+      item.position.copy(goal).add(hold.set(0.01, 0.06, -0.025));
+      item.quaternion.copy(goalTurn);
+      break;
+    }
+    case 'sharpen': {
+      // Камень ходит вдоль лезвия.
+      const stroke = Math.sin(t * Math.PI * 9) * 0.075;
+      goal.set(-0.12, 0.66, 0.03).add(hold.set(0, stroke, 0)).applyQuaternion(pose.turn).add(pose.position);
+      goalTurn.copy(pose.turn);
+      break;
+    }
+    case 'pour':
+      goal.set(-0.02, -0.12 + Math.sin(t * Math.PI) * 0.03, -0.5);
+      goalTurn.setFromAxisAngle(FORWARD, -0.9 * Math.sin(t * Math.PI));
+      break;
+  }
+  targets[1]!.lerp(goal, out);
+  turns[1]!.slerp(goalTurn, out);
+  return out > 0.25;
+}
+const hold = new Vector3();
+
+const bar = new Object3D();
+const toCamera = new Matrix4();
+
+/** На квадроцикле ладони лежат на руле, куда бы ни смотрел игрок. */
+function holdHandlebar(eyes: Object3D, lens: PerspectiveCamera, { targets, turns }: Motion): boolean {
+  const { x, y, z, pitch, yaw, roll } = quad.body;
+  bar.position.set(x, y, z);
+  bar.rotation.set(pitch, yaw, roll, 'YXZ');
+  bar.updateMatrixWorld();
+  toCamera.copy(eyes.matrixWorld).invert().multiply(bar.matrixWorld);
+  // У камеры рук другой угол обзора: поправляем, чтобы ладони совпали с рулём на экране.
+  const fit = Math.tan((lens.fov * Math.PI) / 360) / Math.tan(((eyes as PerspectiveCamera).fov * Math.PI) / 360);
+  for (let i = 0; i < 2; i++) {
+    targets[i]!.set(HANDLEBAR.x * (i ? -1 : 1), HANDLEBAR.y, HANDLEBAR.z).applyMatrix4(toCamera);
+    targets[i]!.x *= fit;
+    targets[i]!.y *= fit;
+    turns[i]!.setFromRotationMatrix(toCamera).multiply(ALONG_BAR);
+  }
+  return false;
+}
+const ALONG_BAR = new Quaternion().setFromUnitVectors(UP, new Vector3(-1, 0, 0));
+
+const shoulder = new Vector3();
+const elbow = new Vector3();
+const wrist = new Vector3();
+const axis = new Vector3();
+const back = new Vector3();
+const side = new Vector3();
+const basis = new Matrix4();
+const direction = new Vector3();
+
+/** Ставит плечо, предплечье и кулак так, чтобы рука держалась за targets[i]. */
+function placeArm({ upper, fore, fist }: ArmParts, i: number, { targets, turns }: Motion, free: boolean): void {
+  const grip = targets[i]!;
+  shoulder.copy(SHOULDERS[i]!);
+  // Плечо немного идёт за кистью: так двигается корпус при замахе.
+  shoulder.addScaledVector(direction.copy(grip).sub(shoulder), 0.16);
+
+  // Запястье сбоку от рукояти, со стороны локтя.
+  axis.copy(UP).applyQuaternion(turns[i]!);
+  back.copy(shoulder).addScaledVector(ELBOW_SIDES[i]!, 0.12).sub(grip);
+  back.addScaledVector(axis, -back.dot(axis)).normalize();
+  wrist.copy(grip).addScaledVector(back, free ? 0.05 : ARM.wrist);
+  bendArm(shoulder, wrist, ELBOW_SIDES[i]!, ARM.upper, ARM.fore, elbow);
+
+  fist.current.position.copy(grip);
+  side.crossVectors(axis, back);
+  fist.current.quaternion.setFromRotationMatrix(basis.makeBasis(side, axis, back));
+  stretch(upper.current, shoulder, elbow);
+  stretch(fore.current, elbow, wrist);
+}
+
+/** Кладёт кость от точки a к точке b. Геометрия кости вытянута вдоль оси y. */
+function stretch(bone: Mesh, a: Vector3, b: Vector3): void {
+  bone.position.copy(a);
+  bone.quaternion.setFromUnitVectors(UP, direction.copy(b).sub(a).normalize());
 }

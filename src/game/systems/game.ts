@@ -12,6 +12,7 @@ import { rebuildAll, updateDestruction } from './destruction.ts';
 import { fillOrders } from './economy.ts';
 import { updateFires } from './fires.ts';
 import { updateFalling, updateRegrowth } from './felling.ts';
+import { gestureProgress, startGesture } from './gestures.ts';
 import { guide, publishHud, updateHud } from './hud.ts';
 import { updateFlying, updateLoose } from './logs.ts';
 import { updateParticles } from './particles.ts';
@@ -161,7 +162,10 @@ export function restart(): void {
 }
 
 export function runAction(): void {
-  guide.action?.run();
+  if (!guide.action) return;
+  guide.action.run();
+  // Если действие не показало свой жест, просто протягиваем руку.
+  if (gestureProgress() < 0 && !quad.riding) startGesture('reach');
 }
 
 const DIALOG_KEYS: Partial<Record<string, DialogId>> = { KeyM: 'map', KeyJ: 'journal', KeyI: 'backpack', Tab: 'backpack' };

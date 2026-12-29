@@ -20,7 +20,15 @@ function meat(b: ModelBuilder, flesh: number, streak: number, bone: number): voi
   b.ball(0.05, [0.43, 0.22, -0.025], bone);
 }
 
-const build: Record<SupplyId, (b: ModelBuilder) => void> = {
+/** Фляга не припас, но её тоже подносят ко рту. */
+type ModelId = SupplyId | 'flask';
+
+const build: Record<ModelId, (b: ModelBuilder) => void> = {
+  flask(b) {
+    b.ball(0.24, [0, 0, 0], 0x8aa98a, [1, 1.1, 0.45]);
+    b.cylinder(0.06, 0.12, [0, 0.29, 0], 0xc3ccd0);
+    b.add(new THREE.TorusGeometry(0.25, 0.018, 10, 36), transform(0, 0, 0, 0, 0, 0, new THREE.Vector3(1, 1.1, 1)), 0x8c6a4f);
+  },
   berries(b) {
     for (let i = 0; i < 11; i++) {
       const a = i * 2.4;
@@ -96,10 +104,10 @@ const build: Record<SupplyId, (b: ModelBuilder) => void> = {
   },
 };
 
-const ready = new Map<SupplyId, THREE.BufferGeometry>();
+const ready = new Map<ModelId, THREE.BufferGeometry>();
 
 /** Геометрия общая для всех одинаковых предметов, уничтожать её нельзя. */
-export function supplyModel(id: SupplyId): THREE.BufferGeometry {
+export function supplyModel(id: ModelId): THREE.BufferGeometry {
   let geometry = ready.get(id);
   if (!geometry) {
     const builder = new ModelBuilder();

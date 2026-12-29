@@ -16,6 +16,7 @@ import { pickPlant } from '../world/undergrowth.ts';
 import { YARD } from '../world/yard.ts';
 import { returnAnimalsHome } from './animals.ts';
 import { daylight } from './daylight.ts';
+import { startGesture } from './gestures.ts';
 import { distanceToFire } from './fires.ts';
 import { launch } from './logs.ts';
 import { burst } from './particles.ts';
@@ -210,6 +211,7 @@ export function useSupply(id: SupplyId): void {
   for (const [vital, amount] of Object.entries(item.gives ?? {})) change(vital as VitalId, amount);
   if (item.stopsBleeding) save.bleeding = 0;
   if (item.curesPoison) save.poison = 0;
+  startGesture(item.gives?.food ? 'eat' : 'heal', id);
   if (item.gives?.food) sounds.eat();
   else sounds.rustle();
   if (item.poison && Math.random() < item.poison) poison(id === 'toadstool' ? 50 : 30);
@@ -305,6 +307,7 @@ export function drinkFlask(): void {
     return;
   }
   flask.sips--;
+  startGesture('drink');
   change('water', SIP_WATER);
   sounds.drink();
   if (flask.dirty && Math.random() < 0.45) poison(25);

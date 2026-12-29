@@ -36,6 +36,12 @@ export const player = {
   /** Тряска и наклон камеры, затухают сами. */
   shake: 0,
   roll: 0,
+  /** Толчок от удара топором, 1 в момент касания. */
+  kick: 0,
+  /** Наклон головы при шаге вбок. */
+  lean: 0,
+  /** Просадка при приземлении, м. */
+  dip: 0,
 };
 
 let untilStep = 0;
@@ -167,6 +173,7 @@ export function updateWalking(dt: number): void {
     if (player.y <= ground) {
       player.y = ground;
       player.airborne = false;
+      player.dip = clamp(-player.velocityY * 0.018, 0, 0.16);
       footstep();
     }
   } else if (player.y - ground > 0.55) {
@@ -215,4 +222,8 @@ function footstep(): void {
 export function settleCamera(dt: number): void {
   player.shake *= Math.exp(-dt * 5.5);
   player.roll *= Math.exp(-dt * 3);
+  player.kick *= Math.exp(-dt * 13);
+  player.dip *= Math.exp(-dt * 9);
+  const aside = player.velocityX * Math.cos(player.yaw) - player.velocityZ * Math.sin(player.yaw);
+  player.lean = approach(player.lean, quad.riding ? 0 : clamp(-aside * 0.0032, -0.026, 0.026), 7, dt);
 }

@@ -6,13 +6,14 @@ import { addItem, touchList, world, type CuttingTree } from '../../store/worldSt
 import { sounds } from '../core/audio.ts';
 import { clock } from '../core/clock.ts';
 import { input } from '../core/input.ts';
-import { randomRange } from '../core/math.ts';
+import { pick, randomRange } from '../core/math.ts';
 import { carve, createTrunkCut } from '../models/trunkCut.ts';
 import { touchForest } from '../world/forest.ts';
 import { STAMINA } from '../../data/survival.ts';
 import { findTarget, type Target } from './aim.ts';
 import { buckTrunk, fellTree } from './felling.ts';
 import { damagePart } from './destruction.ts';
+import { areHandsBusy, startGesture } from './gestures.ts';
 import { hitAnimal } from './animals.ts';
 import { burst } from './particles.ts';
 import { addShake, eyePosition, player } from './player.ts';
@@ -29,6 +30,10 @@ export const hands = {
   saw: 'idle' as 'idle' | 'revving' | 'cutting',
   /** 1 сразу после смены инструмента, плавно падает до 0. */
   switching: 0,
+  /** Каким из ударов бьём, см. SWINGS в scene/handPoses.ts. */
+  variant: 0,
+  /** Попал ли текущий удар: топор застревает, а не пролетает. */
+  landed: false,
 };
 
 let hitDone = false;
@@ -52,8 +57,17 @@ export function updateTool(dt: number): void {
   else useAxe(dt);
 }
 
+/** Удары чередуются. По лежачему бьём сверху, по зверю с размаху. */
+function chooseSwing(): number {
+  const kind = hands.target?.kind;
+  if (kind === 'mark') return 1;
+  if (kind === 'animal') return pick([0, 2]);
+  if (kind === 'part') return pick([0, 1, 2]);
+  return hands.variant === 0 && Math.random() < 0.6 ? pick([1, 2]) : 0;
+}
+
 function useSaw(dt: number): void {
-  if (!input.attack) return;
+  if (!input.attack || hands.switching > 0.2 || areHandsBusy()) return;
   const { save } = session;
   if (save.fuel <= 0) {
     warn('fuel', 'Бак пуст: колонка во дворе или топор');
@@ -80,8 +94,10 @@ function useAxe(dt: number): void {
   const { save } = session;
   const axe = currentAxe();
   if (hands.swing < 0) {
-    if (!input.attack || hands.switching > 0.2) return;
+    if (!input.attack || hands.switching > 0.2 || areHandsBusy()) return;
     hands.swing = 0;
+    hands.landed = false;
+    hands.variant = chooseSwing();
     hitDone = false;
   }
   hands.swing += dt / (axe.swingTime * swingPace());
@@ -89,6 +105,8 @@ function useAxe(dt: number): void {
   // Лезвие касается дерева чуть позже середины замаха.
   if (hands.swing > 0.52 && !hitDone) {
     hitDone = true;
+    hands.landed = hands.target !== null;
+    if (hands.landed) player.kick = 1;
     spendStamina(STAMINA.chop);
     if (hands.target?.kind === 'animal') {
       const { animal } = hands.target;
@@ -242,6 +260,7 @@ export function fixTool(): void {
       save.canisterFull = false;
       save.fuel = saw.tank;
       sounds.pour();
+      startGesture('pour');
       showToast('Залил бак из канистры');
     } else {
       warn('refill', save.gear.canister
@@ -251,7 +270,7 @@ export function fixTool(): void {
   } else if (save.gear.stone) {
     if (save.sharpness > 97) return;
     save.sharpness = 100;
-    hands.switching = 1;
+    startGesture('sharpen');
     sounds.grind();
     showToast('Топор острый');
   } else {

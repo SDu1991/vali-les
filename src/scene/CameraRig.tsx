@@ -58,13 +58,14 @@ function placePlayerCamera(camera: PerspectiveCamera, moving: boolean): void {
     camera.position.z += Math.cos(quad.yaw) * 0.35;
     camera.position.y = player.y + 1.32 + (moving ? randomRange(-1, 1) * 0.002 * Math.abs(quad.speed) : 0);
   } else if (!player.airborne) {
-    camera.position.y += Math.sin(player.walked * 3) * 0.032 * Math.min(1, player.speed / 4.5);
+    camera.position.y += Math.sin(player.walked * 3) * 0.032 * Math.min(1, player.speed / 4.5) - player.dip;
   }
   camera.position.x += jitter();
   camera.position.y += jitter();
   camera.position.z += jitter();
   camera.rotation.set(
-    player.pitch + jitter() * 0.25, player.yaw, player.roll + jitter() * 0.2, 'YXZ',
+    player.pitch + jitter() * 0.25 - player.kick * 0.014, player.yaw + player.kick * 0.006,
+    player.roll + player.lean + jitter() * 0.2, 'YXZ',
   );
 }
 

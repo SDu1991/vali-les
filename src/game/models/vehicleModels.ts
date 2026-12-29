@@ -11,6 +11,9 @@ export const WHEEL_POSITIONS: [number, number, number][] = [
   [-0.55, WHEEL_RADIUS, 0.65], [0.55, WHEEL_RADIUS, 0.65],
 ];
 
+/** Правая ручка руля в координатах квадроцикла. Левая зеркальна. */
+export const HANDLEBAR = { x: 0.36, y: 1.28, z: -0.38 };
+
 export function makeQuadBody(): BufferGeometry {
   const builder = new ModelBuilder()
     .box([0.7, 0.3, 1.5], [0, 0.72, 0], DARK)

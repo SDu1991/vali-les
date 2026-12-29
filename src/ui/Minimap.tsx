@@ -1,0 +1,110 @@
+import Box from '@mui/material/Box';
+import { useEffect, useRef } from 'react';
+import { SP } from '../data/species.ts';
+import { groundMap } from '../game/world/groundMap.ts';
+import { forEachTreeNear } from '../game/world/forest.ts';
+import { WORLD_HALF } from '../game/world/terrain.ts';
+import { YARD } from '../game/world/yard.ts';
+import { openDialog } from '../game/systems/game.ts';
+import { guide } from '../game/systems/hud.ts';
+import { player } from '../game/systems/player.ts';
+import { quad } from '../game/systems/quad.ts';
+import { session } from '../game/systems/session.ts';
+import { world } from '../store/worldStore.ts';
+import { useGameStore } from '../store/gameStore.ts';
+import { colors } from '../theme.ts';
+
+const SIZE = 224;
+const CENTER = SIZE / 2;
+/** Пикселей на метр. */
+const ZOOM = 1.7;
+
+function drawMinimap(context: CanvasRenderingContext2D): void {
+  context.save();
+  context.beginPath();
+  context.arc(CENTER, CENTER, CENTER, 0, 7);
+  context.clip();
+  context.fillStyle = '#7d7a74';
+  context.fillRect(0, 0, SIZE, SIZE);
+  // Карта вращается вокруг игрока, вверху всегда то, что перед ним.
+  context.translate(CENTER, CENTER);
+  context.rotate(player.yaw);
+  context.scale(ZOOM, ZOOM);
+  context.drawImage(groundMap, -(player.x + WORLD_HALF), -(player.z + WORLD_HALF));
+  context.fillStyle = 'rgba(16, 45, 24, 0.6)';
+  forEachTreeNear(player.x, player.z, 62, (tree) => {
+    if (tree.state === 'down') return;
+    const size = tree.species === SP.grandpa ? 6 : tree.radius > 0.8 ? 2.6 : 1.35;
+    context.beginPath();
+    context.arc(tree.x - player.x, tree.z - player.z, size, 0, 7);
+    context.fill();
+  });
+  context.restore();
+
+  const sin = Math.sin(player.yaw);
+  const cos = Math.cos(player.yaw);
+  /** Точка на карте. keepOnEdge оставляет её на краю, если место далеко. */
+  const dot = (x: number, z: number, color: string, size: number, keepOnEdge = false): void => {
+    const dx = x - player.x;
+    const dz = z - player.z;
+    let u = (dx * cos - dz * sin) * ZOOM;
+    let v = (dx * sin + dz * cos) * ZOOM;
+    const length = Math.hypot(u, v);
+    if (length > 98) {
+      if (!keepOnEdge) return;
+      u *= 98 / length;
+      v *= 98 / length;
+    }
+    context.fillStyle = color;
+    context.strokeStyle = colors.fir;
+    context.lineWidth = 3;
+    context.beginPath();
+    context.arc(CENTER + u, CENTER + v, size, 0, 7);
+    context.fill();
+    context.stroke();
+  };
+  for (const item of world().loose) dot(item.position.x, item.position.z, '#fff', 4);
+  dot(YARD.shop.x, YARD.shop.z + 2, colors.leaf, 7);
+  dot(YARD.sawmill.x, YARD.sawmill.z + 2, colors.saw, 7);
+  if (Math.hypot(player.x, player.z) > 60) dot(0, 0, colors.birch, 9, true);
+  if (session.save.gear.quad && !quad.riding) dot(quad.x, quad.z, '#e0402a', 8, true);
+  if (guide.goal.place) dot(guide.goal.place.x, guide.goal.place.z, colors.leaf, 9, true);
+
+  // Стрелка игрока.
+  context.fillStyle = '#fff';
+  context.beginPath();
+  context.moveTo(CENTER, CENTER - 14);
+  context.lineTo(CENTER + 10, CENTER + 10);
+  context.lineTo(CENTER, CENTER + 4);
+  context.lineTo(CENTER - 10, CENTER + 10);
+  context.closePath();
+  context.fill();
+  context.stroke();
+}
+
+export function Minimap() {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const playing = useGameStore((s) => s.screen === 'play');
+
+  useEffect(() => {
+    const context = ref.current?.getContext('2d');
+    if (!context || !playing) return;
+    drawMinimap(context);
+    const timer = setInterval(() => drawMinimap(context), 70);
+    return () => clearInterval(timer);
+  }, [playing]);
+
+  return (
+    <Box
+      component="button" type="button" aria-label="Открыть карту" tabIndex={-1}
+      onClick={() => openDialog('map')}
+      sx={{
+        width: 112, height: 112, p: 0, borderRadius: '50%', overflow: 'hidden', cursor: 'pointer',
+        border: `3px solid ${colors.fir}`, bgcolor: colors.fir,
+        '@media (max-width: 600px), (max-height: 480px)': { width: 90, height: 90 },
+      }}
+    >
+      <canvas ref={ref} width={SIZE} height={SIZE} style={{ width: '100%', height: '100%', display: 'block' }} />
+    </Box>
+  );
+}

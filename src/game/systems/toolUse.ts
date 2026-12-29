@@ -1,0 +1,247 @@
+import { GRANDPA_LINES } from '../../data/phrases.ts';
+import { SP, SPECIES } from '../../data/species.ts';
+import { AXES, SAWS } from '../../data/tools.ts';
+import { showToast } from '../../store/gameStore.ts';
+import { addItem, touchList, world, type CuttingTree } from '../../store/worldStore.ts';
+import { sounds } from '../core/audio.ts';
+import { clock } from '../core/clock.ts';
+import { input } from '../core/input.ts';
+import { randomRange } from '../core/math.ts';
+import { carve, createTrunkCut } from '../models/trunkCut.ts';
+import { syncTreeInstance } from '../world/forest.ts';
+import { findTarget, type Target } from './aim.ts';
+import { buckTrunk, fellTree } from './felling.ts';
+import { burst } from './particles.ts';
+import { addShake, player } from './player.ts';
+import { quad } from './quad.ts';
+import { commit, currentAxe, currentSaw, currentTool, isSawInHands, session } from './session.ts';
+
+/** Состояние рук. По нему scene/Hands.tsx двигает топор и пилу. */
+export const hands = {
+  target: null as Target | null,
+  /** Замах от 0 до 1, −1 когда топор в покое. */
+  swing: -1,
+  /** idle: пила тарахтит, revving: газ вхолостую, cutting: режет. */
+  saw: 'idle' as 'idle' | 'revving' | 'cutting',
+  /** 1 сразу после смены инструмента, плавно падает до 0. */
+  switching: 0,
+};
+
+let hitDone = false;
+let sawTime = 0;
+const lastWarning = new Map<string, number>();
+
+/** Показывает предупреждение не чаще раза в 2.6 секунды. */
+function warn(key: string, text: string): void {
+  if (clock.time - (lastWarning.get(key) ?? -10) < 2.6) return;
+  lastWarning.set(key, clock.time);
+  showToast(text, 'warn');
+}
+
+export function updateTool(dt: number): void {
+  const isSaw = isSawInHands();
+  hands.target = quad.riding ? null : findTarget(isSaw);
+  hands.switching = Math.max(0, hands.switching - dt * 3.2);
+  hands.saw = 'idle';
+  if (quad.riding) return;
+  if (isSaw) useSaw(dt);
+  else useAxe(dt);
+}
+
+function useSaw(dt: number): void {
+  if (!input.attack) return;
+  const { save } = session;
+  if (save.fuel <= 0) {
+    warn('fuel', 'Бак пуст: колонка во дворе или топор');
+    return;
+  }
+  hands.saw = 'revving';
+  if (!hands.target) return;
+
+  hands.saw = 'cutting';
+  save.fuel = Math.max(0, save.fuel - dt);
+  addShake(0.05);
+  if (Math.random() < dt * 14) sounds.sawBite();
+  // Ствол перестраивается около 20 раз в секунду, чаще незачем.
+  sawTime += dt;
+  if (sawTime > 0.045) {
+    strike(hands.target, currentSaw()!.power * sawTime, true);
+    sawTime = 0;
+  }
+  if (save.fuel === 0) warn('fuel', 'Бензин кончился. Смени пилу на топор');
+}
+
+function useAxe(dt: number): void {
+  const { save } = session;
+  const axe = currentAxe();
+  if (hands.swing < 0) {
+    if (!input.attack || hands.switching > 0.2) return;
+    hands.swing = 0;
+    hitDone = false;
+  }
+  hands.swing += dt / axe.swingTime;
+
+  // Лезвие касается дерева чуть позже середины замаха.
+  if (hands.swing > 0.52 && !hitDone) {
+    hitDone = true;
+    if (hands.target) {
+      const species = SPECIES[hands.target.species]!;
+      const sharpness = 0.45 + 0.55 * (save.sharpness / 100);
+      if (axe.tier >= species.minTier) sounds.chop(species.hardness);
+      else sounds.clank();
+      strike(hands.target, axe.power * sharpness, false);
+      save.sharpness = Math.max(0, save.sharpness - axe.wear);
+      addShake(0.09);
+      if (save.sharpness < 15) warn('dull', 'Топор затупился. Точило стоит во дворе');
+    } else {
+      sounds.miss();
+    }
+  }
+  if (hands.swing >= 1) hands.swing = -1;
+}
+
+/** Слабый инструмент почти не берёт твёрдое дерево: возвращает множитель силы. */
+function effectiveness(speciesIndex: number): number {
+  const { minTier, name } = SPECIES[speciesIndex]!;
+  if (currentTool().tier >= minTier) return 1;
+  if (speciesIndex === SP.grandpa) {
+    warn('weak', 'Дед-Дуб даже не почувствовал. Нужен «Зверь-120».');
+  } else {
+    const suitable = [...AXES, ...SAWS]
+      .filter((tool) => tool.tier >= minTier)
+      .sort((a, b) => a.price - b.price)[0]!;
+    warn('weak', `${name} почти не поддаётся. Нужно: ${suitable.name.toLowerCase()}`);
+  }
+  return 0.22;
+}
+
+function strike(target: Target, power: number, isSaw: boolean): void {
+  const species = SPECIES[target.species]!;
+  const depth = (power * effectiveness(target.species)) / species.hardness;
+  if (target.kind === 'tree') strikeTree(target, depth, isSaw);
+  else strikeMark(target, depth, isSaw);
+}
+
+function strikeTree(target: Target & { kind: 'tree' }, depth: number, isSaw: boolean): void {
+  const { tree, angle, height } = target;
+  const cutting = startCutting(tree);
+  const previous = cutting.cut.progress;
+  carve(tree, cutting.cut, height, angle, depth, isSaw);
+  if (!isSaw) cutting.shake = 0.25;
+
+  const dx = Math.cos(angle);
+  const dz = Math.sin(angle);
+  const edge = tree.radius * 0.95;
+  chips(tree.x + dx * edge, tree.y + cutting.cut.cutHeight, tree.z + dz * edge, dx, dz, tree.species, isSaw);
+  if (!isSaw && Math.random() < 0.6) {
+    // С кроны сыплются листья.
+    burst(tree.x, tree.y + tree.height * 0.55, tree.z, {
+      count: 3, color: SPECIES[tree.species]!.leafColors, size: 0.09, speed: 0.5,
+      direction: [0, -0.4, 0], gravity: 0.9, life: 3, flat: true, drag: 0.6,
+      spread: SPECIES[tree.species]!.crownWidth * 0.5,
+    });
+  }
+
+  if (tree.species === SP.grandpa) {
+    for (const [progress, text] of GRANDPA_LINES) {
+      const firstHit = progress === 0 && previous === 0;
+      if (firstHit || (previous < progress && cutting.cut.progress >= progress)) showToast(text, 'good');
+    }
+  }
+  if (cutting.cut.progress >= 1) {
+    const { x, z } = awayFromPlayer(tree.x, tree.z);
+    fellTree(tree, x, z);
+  }
+}
+
+function strikeMark(target: Target & { kind: 'mark' }, depth: number, isSaw: boolean): void {
+  const { trunk, mark } = target;
+  mark.progress = Math.min(1, mark.progress + depth / (trunk.radius * 0.62));
+  const { x, y, z } = mark.position;
+  chips(
+    x, y + trunk.radius * 0.7, z, randomRange(-0.4, 0.4), randomRange(-0.4, 0.4), trunk.species, isSaw,
+  );
+  if (mark.progress >= 1) buckTrunk(trunk, mark);
+}
+
+/** Первый удар: заменяем дерево из общей сетки на отдельное, которое можно вырубать. */
+export function startCutting(tree: CuttingTree['tree']): CuttingTree {
+  const existing = world().cutting.find((c) => c.tree === tree);
+  if (existing) return existing;
+  const cutting: CuttingTree = { tree, cut: createTrunkCut(tree), shake: 0 };
+  tree.state = 'cutting';
+  syncTreeInstance(tree);
+  addItem('cutting', cutting);
+  return cutting;
+}
+
+/** Дерево падает от игрока, с небольшой случайностью. */
+function awayFromPlayer(x: number, z: number): { x: number; z: number } {
+  const angle = Math.atan2(z - player.z, x - player.x) + randomRange(-0.12, 0.12);
+  return { x: Math.cos(angle), z: Math.sin(angle) };
+}
+
+function chips(
+  x: number, y: number, z: number, dx: number, dz: number, species: number, isSaw: boolean,
+): void {
+  const { woodColor, barkColor } = SPECIES[species]!;
+  burst(x, y, z, {
+    color: [woodColor, woodColor, barkColor],
+    ...(isSaw
+      ? { count: 3, size: 0.022, speed: 3, direction: [dx, 0.1, dz], life: 0.7 }
+      : { count: 9, size: 0.05, speed: 2.2, direction: [dx, 0.8, dz], life: 1.1 }),
+  });
+}
+
+export function switchTool(): void {
+  const { save } = session;
+  if (!save.saw) {
+    showToast('Бензопилу можно купить в лавке');
+    return;
+  }
+  save.tool = save.tool === 'saw' ? 'axe' : 'saw';
+  hands.switching = 1;
+  hands.swing = -1;
+  if (save.tool === 'saw') sounds.engineStart();
+  commit();
+}
+
+/** Точит топор камнем или заправляет пилу из канистры прямо в лесу. */
+export function fixTool(): void {
+  const { save } = session;
+  const saw = isSawInHands() ? currentSaw() : null;
+  if (saw) {
+    if (save.fuel > saw.tank * 0.9) return;
+    if (save.canisterFull) {
+      save.canisterFull = false;
+      save.fuel = saw.tank;
+      sounds.pour();
+      showToast('Залил бак из канистры');
+    } else {
+      warn('refill', save.gear.canister
+        ? 'Канистра пуста, заправься на колонке'
+        : 'Нужна канистра или колонка во дворе');
+    }
+  } else if (save.gear.stone) {
+    if (save.sharpness > 97) return;
+    save.sharpness = 100;
+    hands.switching = 1;
+    sounds.grind();
+    showToast('Топор острый');
+  } else {
+    warn('stone', 'Точило стоит во дворе. Камень продаётся в лавке');
+  }
+  commit();
+}
+
+/** Дрожание подрубленных деревьев после удара. */
+export function updateCuttingTrees(dt: number): void {
+  for (const c of world().cutting) c.shake = Math.max(0, c.shake - dt);
+}
+
+/** Меняет вид инструмента в руках после покупки. */
+export function refreshHands(): void {
+  hands.swing = -1;
+  hands.switching = 1;
+  touchList('cutting');
+}

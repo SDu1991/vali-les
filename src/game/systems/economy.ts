@@ -1,0 +1,226 @@
+import { Quaternion, Vector3 } from 'three';
+import { FINDS } from '../../data/finds.ts';
+import { BAGS, GEAR, VEHICLES, type Gear, type GearId } from '../../data/gear.ts';
+import { SP, SPECIES } from '../../data/species.ts';
+import { AXES, SAWS } from '../../data/tools.ts';
+import { ZONES } from '../../data/zones.ts';
+import { euro } from '../../format.ts';
+import { showToast } from '../../store/gameStore.ts';
+import { addToCargo, cargoWeight, type Cargo, type Order, type SaveData } from '../../store/save.ts';
+import { sounds } from '../core/audio.ts';
+import { pick, randomRange } from '../core/math.ts';
+import { getSaleLog } from '../models/logModels.ts';
+import { YARD } from '../world/yard.ts';
+import { launch } from './logs.ts';
+import { burst } from './particles.ts';
+import { player } from './player.ts';
+import { isTrailerAtSawmill, parkQuad, quad, trailerCapacity } from './quad.ts';
+import { commit, currentSaw, currentTool, session } from './session.ts';
+import { refreshHands } from './toolUse.ts';
+
+/** Деньги: продажа, заказы, покупки и заправка. */
+
+/** Сколько ещё секунд быстро крутится диск пилорамы после продажи. */
+export const sawmill = { spin: 0 };
+
+/** Стоимость всего, что можно продать прямо сейчас. */
+export function saleValue(): number {
+  const { inventory, trailer, pocketFinds } = session.save;
+  const cargoValue = (cargo: Cargo): number =>
+    Object.values(cargo).reduce((sum, stack) => sum + Math.round(stack.price), 0);
+  return (
+    cargoValue(inventory) +
+    (isTrailerAtSawmill() ? cargoValue(trailer) : 0) +
+    pocketFinds.reduce((sum, find) => sum + FINDS[find]!.price, 0)
+  );
+}
+
+export function sellAll(): void {
+  const { save } = session;
+  const value = saleValue();
+  if (!value) return;
+  const useTrailer = isTrailerAtSawmill();
+  let bonus = 0;
+  let launched = 0;
+
+  const sellCargo = (cargo: Cargo, from: Vector3): void => {
+    for (const [key, stack] of Object.entries(cargo)) {
+      const species = Number(key);
+      save.stats.sold += stack.count;
+      bonus += deliverToOrders(species, stack.count);
+      // Показываем не больше 20 летящих брёвен, даже если продали 100.
+      for (let i = 0; i < stack.count && launched < 20; i++, launched++) {
+        launchSaleLog(species, from, launched);
+      }
+    }
+  };
+  const front = new Vector3(
+    player.x - Math.sin(player.yaw) * 0.7, player.y + 1.1, player.z - Math.cos(player.yaw) * 0.7,
+  );
+  sellCargo(save.inventory, front);
+  save.inventory = {};
+  if (useTrailer) {
+    sellCargo(save.trailer, new Vector3(quad.trailer.x, 1.4, quad.trailer.z));
+    save.trailer = {};
+  }
+  save.pocketFinds = [];
+  save.money += value + bonus;
+  save.stats.earned += value + bonus;
+  save.orders = save.orders.filter((order) => order.delivered < order.need);
+  fillOrders(save);
+
+  sawmill.spin = 1.2 + launched * 0.08;
+  sounds.sawmill(sawmill.spin);
+  showToast(`Продано на ${euro(value)}`, 'good');
+  commit();
+}
+
+function launchSaleLog(species: number, from: Vector3, index: number): void {
+  const table = new Vector3(YARD.sawmill.x + 0.6, 1.4, YARD.sawmill.z);
+  launch({
+    geometry: getSaleLog(species), sharedGeometry: true, quaternion: new Quaternion(),
+    from, target: () => table, delay: index * 0.075, duration: 0.45,
+    onArrive: () => {
+      sounds.coin(index);
+      burst(table.x, table.y + 0.1, table.z, {
+        count: 5, color: SPECIES[species]!.woodColor, size: 0.04, speed: 2.4, life: 0.7,
+      });
+    },
+  });
+}
+
+/** Засчитывает брёвна в заказы и возвращает премию. */
+function deliverToOrders(species: number, count: number): number {
+  let bonus = 0;
+  for (const order of session.save.orders) {
+    if (order.species !== species || order.delivered >= order.need) continue;
+    order.delivered += count;
+    if (order.delivered >= order.need) {
+      bonus += order.bonus;
+      const name = SPECIES[species]!.name.toLowerCase();
+      showToast(`Заказ выполнен: ${name}, премия ${euro(order.bonus)}`, 'good');
+    }
+  }
+  return bonus;
+}
+
+/** Держит на доске три заказа. Просит только то, что игроку уже по силам. */
+export function fillOrders(save: SaveData): void {
+  while (save.orders.length < 3) save.orders.push(createOrder(save));
+}
+
+function createOrder(save: SaveData): Order {
+  const isFree = (species: number): boolean => !save.orders.some((o) => o.species === species);
+  const available = ZONES
+    .filter((_, zone) => save.seenZones[zone])
+    .flatMap((zone) => zone.mix.map(([species]) => species))
+    .filter((species) => SPECIES[species]!.minTier <= currentTool().tier + 1 && isFree(species));
+  const fallback = [SP.pine, SP.spruce, SP.maple, SP.birch].filter(isFree);
+  const species = pick(available.length ? available : fallback);
+  const rare = species === SP.sequoia || species === SP.bogOak;
+  const need = Math.floor(rare ? randomRange(3, 6) : randomRange(5, 12));
+  const bonus = Math.round((need * SPECIES[species]!.logPrice * 0.75) / 5 + 1) * 5;
+  return { species, need, delivered: 0, bonus };
+}
+
+export type ShopItem =
+  | { kind: 'axe' | 'saw' | 'bag'; level: number }
+  | { kind: 'gear'; id: GearId };
+
+export const findGear = (id: GearId): Gear => [...GEAR, ...VEHICLES].find((g) => g.id === id)!;
+
+export function itemPrice(item: ShopItem): number {
+  switch (item.kind) {
+    case 'axe': return AXES[item.level]!.price;
+    case 'saw': return SAWS[item.level - 1]!.price;
+    case 'bag': return BAGS[item.level]!.price;
+    case 'gear': return findGear(item.id).price;
+  }
+}
+
+/** Покупка в лавке. Возвращает false, если денег не хватило. */
+export function buy(item: ShopItem): boolean {
+  const { save } = session;
+  const price = itemPrice(item);
+  if (save.money < price) return false;
+  save.money -= price;
+  sounds.buy();
+  switch (item.kind) {
+    case 'axe':
+      save.axe = item.level;
+      save.sharpness = 100;
+      save.tool = 'axe';
+      break;
+    case 'saw':
+      save.saw = item.level;
+      save.fuel = currentSaw()!.tank;
+      save.tool = 'saw';
+      showToast('Пила твоя! Q меняет топор и пилу, заправка на колонке', 'good');
+      break;
+    case 'bag':
+      save.bag = item.level;
+      break;
+    case 'gear':
+      save.gear[item.id] = true;
+      if (item.id === 'canister') save.canisterFull = true;
+      if (item.id === 'quad') {
+        parkQuad(13, 12, Math.PI);
+        showToast('Квадроцикл стоит у колонки', 'good');
+      }
+      if (item.id === 'bigTrailer') parkQuad(quad.x, quad.z, quad.yaw);
+      break;
+  }
+  refreshHands();
+  commit();
+  return true;
+}
+
+/** Цена полной заправки вместе с канистрой. */
+export function refillPrice(): number {
+  const { fuel, gear, canisterFull } = session.save;
+  const saw = currentSaw();
+  if (!saw) return 0;
+  const tank = Math.ceil(saw.refillPrice * (1 - fuel / saw.tank));
+  return tank + (gear.canister && !canisterFull ? saw.refillPrice : 0);
+}
+
+export function refill(): void {
+  const { save } = session;
+  const saw = currentSaw();
+  if (!saw) return;
+  const price = refillPrice();
+  if (save.money >= price) {
+    save.money -= price;
+    save.fuel = saw.tank;
+    if (save.gear.canister) save.canisterFull = true;
+    sounds.pour();
+    showToast('Полный бак');
+  } else if (save.money > 0) {
+    save.fuel = Math.min(saw.tank, save.fuel + (saw.tank * save.money) / saw.refillPrice);
+    save.money = 0;
+    sounds.pour();
+    showToast('Залил, на сколько хватило');
+  } else {
+    showToast('Нет денег на бензин. Топор всегда с тобой', 'warn');
+  }
+  commit();
+}
+
+/** Перекладывает брёвна из рюкзака в прицеп, пока есть место. */
+export function moveToTrailer(): void {
+  const { inventory, trailer } = session.save;
+  for (const [key, stack] of Object.entries(inventory)) {
+    const species = Number(key);
+    const weight = stack.weight / stack.count;
+    const price = stack.price / stack.count;
+    while (stack.count > 0 && cargoWeight(trailer) + weight <= trailerCapacity()) {
+      addToCargo(trailer, species, weight, price);
+      stack.count--;
+      stack.weight -= weight;
+      stack.price -= price;
+    }
+    if (stack.count === 0) delete inventory[species];
+  }
+  sounds.log();
+  commit();
+}

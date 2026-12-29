@@ -1,0 +1,58 @@
+import { Canvas } from '@react-three/fiber';
+import { PCFShadowMap } from 'three';
+import { useGameStore } from '../store/gameStore.ts';
+import { AdaptiveQuality } from './AdaptiveQuality.tsx';
+import { CameraRig } from './CameraRig.tsx';
+import { Daylight } from './Daylight.tsx';
+import { FelledTrees } from './FelledTrees.tsx';
+import { Forest } from './Forest.tsx';
+import { GameLoop } from './GameLoop.tsx';
+import { Grass } from './Grass.tsx';
+import { HandsLayer } from './Hands.tsx';
+import { LogItems } from './LogItems.tsx';
+import { Particles } from './Particles.tsx';
+import { Quad } from './Quad.tsx';
+import { Sky } from './Sky.tsx';
+import { Terrain } from './Terrain.tsx';
+import { Weather } from './Weather.tsx';
+import { Yard } from './Yard.tsx';
+
+/** Плотность пикселей для каждого уровня качества. */
+const PIXEL_RATIO = [1.6, 1.15, 1, 0.8];
+
+/**
+ * 3D-сцена. Canvas из React Three Fiber создаёт рендерер и камеру,
+ * а всё внутри него это обычные компоненты React, только вместо <div> они рисуют <mesh>.
+ */
+export function GameCanvas() {
+  const quality = useGameStore((s) => s.quality);
+  return (
+    <Canvas
+      flat // без киношной коррекции цвета: рисуем цвета как есть
+      shadows={{ type: PCFShadowMap }}
+      dpr={Math.min(window.devicePixelRatio, PIXEL_RATIO[quality]!)}
+      camera={{ fov: 58, near: 0.08, far: 620, position: [0, 8, 25] }}
+      gl={{ antialias: true, powerPreference: 'high-performance' }}
+      style={{ position: 'fixed', inset: 0, touchAction: 'none' }}
+    >
+      <GameLoop />
+      <CameraRig />
+      <AdaptiveQuality />
+
+      <Daylight />
+      <Sky />
+      <Terrain />
+      <Grass />
+      <Forest />
+      <Yard />
+      <Weather />
+
+      <FelledTrees />
+      <LogItems />
+      <Particles />
+      <Quad />
+
+      <HandsLayer />
+    </Canvas>
+  );
+}

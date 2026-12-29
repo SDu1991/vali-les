@@ -1,0 +1,185 @@
+import { Quaternion, Vector3, type BufferGeometry } from 'three';
+import { BAGS } from '../../data/gear.ts';
+import { FINDS } from '../../data/finds.ts';
+import { euro } from '../../format.ts';
+import { showToast } from '../../store/gameStore.ts';
+import { addToCargo, cargoWeight } from '../../store/save.ts';
+import {
+  addItem, newId, removeItem, world, type FlyingItem, type LooseItem, type TrunkLog,
+} from '../../store/worldStore.ts';
+import { sounds } from '../core/audio.ts';
+import { clock } from '../core/clock.ts';
+import { lerp, smoothstep } from '../core/math.ts';
+import { makeAcorn, makeFind } from '../models/logModels.ts';
+import { WATER_LEVEL, groundHeight } from '../world/terrain.ts';
+import { finishGame } from './ending.ts';
+import { player } from './player.ts';
+import { quad, trailerFreeSpace } from './quad.ts';
+import { commit, session } from './session.ts';
+
+/** Брёвна и находки на земле: физика, подбор, погрузка в прицеп. */
+
+export function dropLog(
+  log: TrunkLog, species: number, quaternion: Quaternion, velocity: Vector3,
+): void {
+  addItem('loose', {
+    id: newId(),
+    content: { kind: 'log', species, weight: log.weight, price: log.price },
+    geometry: log.geometry,
+    quaternion: quaternion.clone(),
+    position: log.position.clone(),
+    velocity,
+    radius: log.radius,
+    age: 0,
+  });
+}
+
+function dropTreasure(content: LooseItem['content'], geometry: BufferGeometry, x: number, z: number): void {
+  sounds.find();
+  addItem('loose', {
+    id: newId(), content, geometry,
+    quaternion: new Quaternion(),
+    position: new Vector3(x, groundHeight(x, z) + 2.5, z),
+    velocity: new Vector3(0, 3, 0),
+    radius: 0.35,
+    age: 0,
+  });
+}
+
+export const dropFind = (find: number, x: number, z: number): void =>
+  dropTreasure({ kind: 'find', find }, makeFind(FINDS[find]!.color), x, z);
+
+export const dropAcorn = (x: number, z: number): void =>
+  dropTreasure({ kind: 'acorn' }, makeAcorn(), x, z);
+
+export function updateLoose(dt: number): void {
+  let bagFull = false;
+  for (const item of world().loose) {
+    item.age += dt;
+    bounce(item, dt);
+    if (item.age < 0.55) continue;
+    const distance = Math.hypot(item.position.x - player.x, item.position.z - player.z);
+    if (item.content.kind !== 'log') {
+      if (distance < 2.4 && !quad.riding) pickTreasure(item);
+    } else if (!loadIntoTrailer(item) && distance < 2.9 + item.radius && !quad.riding) {
+      if (!pickLog(item)) bagFull = true;
+    }
+  }
+  if (bagFull) warnBagFull();
+}
+
+function bounce(item: LooseItem, dt: number): void {
+  const { position, velocity } = item;
+  const ground = Math.max(groundHeight(position.x, position.z), WATER_LEVEL - 0.3) + item.radius * 0.95;
+  if (position.y <= ground && velocity.y <= 0 && item.age > 1.6) return;
+  velocity.y -= 12 * dt;
+  position.addScaledVector(velocity, dt);
+  if (position.y < ground) {
+    position.y = ground;
+    velocity.y = Math.abs(velocity.y) > 1 ? -velocity.y * 0.3 : 0;
+    const friction = Math.exp(-3 * dt);
+    velocity.x *= friction;
+    velocity.z *= friction;
+  }
+}
+
+function pickTreasure(item: LooseItem): void {
+  removeItem('loose', item);
+  item.geometry.dispose();
+  if (item.content.kind === 'acorn') {
+    finishGame();
+    return;
+  }
+  if (item.content.kind !== 'find') return;
+  const { find } = item.content;
+  const { finds, pocketFinds } = session.save;
+  const isNew = !finds[find];
+  finds[find] = (finds[find] ?? 0) + 1;
+  pocketFinds.push(find);
+  sounds.find();
+  const { name, price, description } = FINDS[find]!;
+  showToast(`Находка: ${name}, ${euro(price)}. ${isNew ? description : ''}`, 'good');
+  commit();
+}
+
+function pickLog(item: LooseItem): boolean {
+  if (item.content.kind !== 'log') return false;
+  const { species, weight, price } = item.content;
+  const { inventory, bag } = session.save;
+  if (cargoWeight(inventory) + weight > BAGS[bag]!.capacity) return false;
+  addToCargo(inventory, species, weight, price);
+  const backpack = new Vector3();
+  flyLoose(item, () => backpack.set(player.x, player.y + 1, player.z), () => {
+    sounds.log();
+    commit();
+  });
+  return true;
+}
+
+/** Брёвна рядом с прицепом грузятся в него сами. */
+function loadIntoTrailer(item: LooseItem): boolean {
+  if (item.content.kind !== 'log' || !session.save.gear.quad) return false;
+  const { species, weight, price } = item.content;
+  const near = Math.min(
+    Math.hypot(item.position.x - quad.trailer.x, item.position.z - quad.trailer.z),
+    Math.hypot(item.position.x - quad.x, item.position.z - quad.z),
+  );
+  if (near > 9 || weight > trailerFreeSpace()) return false;
+  addToCargo(session.save.trailer, species, weight, price);
+  const trailer = new Vector3();
+  const target = (): Vector3 => trailer.set(quad.trailer.x, quad.trailer.y + 1.3, quad.trailer.z);
+  flyLoose(item, target, () => {
+    sounds.log();
+    commit();
+  });
+  return true;
+}
+
+let lastFullWarning = -10;
+function warnBagFull(): void {
+  if (clock.time - lastFullWarning < 2.6) return;
+  lastFullWarning = clock.time;
+  showToast('Больше не унести. Продай груз на приёмке', 'warn');
+}
+
+function flyLoose(item: LooseItem, target: () => Vector3, onArrive: () => void): void {
+  removeItem('loose', item);
+  launch({
+    geometry: item.geometry, sharedGeometry: false, quaternion: item.quaternion,
+    from: item.position, target, onArrive, delay: 0, duration: 0.38,
+  });
+}
+
+/** Отправляет предмет в полёт по дуге. */
+export function launch(options: {
+  geometry: BufferGeometry; sharedGeometry: boolean; quaternion: Quaternion; from: Vector3;
+  target: () => Vector3; onArrive: () => void; delay: number; duration: number;
+}): void {
+  const { delay, from, ...rest } = options;
+  addItem('flying', {
+    ...rest, id: newId(), from, position: from.clone(), elapsed: -delay, scale: 1,
+  });
+}
+
+export function updateFlying(dt: number): void {
+  const arrived: FlyingItem[] = [];
+  for (const item of world().flying) {
+    item.elapsed += dt;
+    if (item.elapsed < 0) continue;
+    const t = Math.min(1, item.elapsed / item.duration);
+    const eased = smoothstep(0, 1, t);
+    const target = item.target();
+    item.position.set(
+      lerp(item.from.x, target.x, eased),
+      lerp(item.from.y, target.y, eased) + Math.sin(t * Math.PI) * 0.9,
+      lerp(item.from.z, target.z, eased),
+    );
+    item.scale = 1 - eased * 0.75;
+    if (t >= 1) arrived.push(item);
+  }
+  for (const item of arrived) {
+    removeItem('flying', item);
+    if (!item.sharedGeometry) item.geometry.dispose();
+    item.onArrive();
+  }
+}

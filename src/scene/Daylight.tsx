@@ -1,0 +1,79 @@
+import { useFrame } from '@react-three/fiber';
+import { useMemo, useRef } from 'react';
+import { DirectionalLight, Fog, HemisphereLight, Object3D, PointLight, SpotLight } from 'three';
+import { clock } from '../game/core/clock.ts';
+import { approach } from '../game/core/math.ts';
+import { daylight } from '../game/systems/daylight.ts';
+import { player } from '../game/systems/player.ts';
+import { quad } from '../game/systems/quad.ts';
+import { session } from '../game/systems/session.ts';
+import { useGameStore } from '../store/gameStore.ts';
+
+/** Тени рисуются только в квадрате 84 × 84 м вокруг игрока. */
+const SHADOW_HALF = 42;
+const SHADOW_MAP = 2048;
+/** Сдвигаем карту теней ровно на её пиксель, иначе края теней дрожат. */
+const TEXEL = (SHADOW_HALF * 2) / SHADOW_MAP;
+
+/** Солнце, рассеянный свет, фонарь, свет костра и туман. */
+export function Daylight() {
+  const quality = useGameStore((s) => s.quality);
+  const sun = useRef<DirectionalLight>(null!);
+  const ambient = useRef<HemisphereLight>(null!);
+  const lamp = useRef<SpotLight>(null!);
+  const fire = useRef<PointLight>(null!);
+  const fog = useRef<Fog>(null!);
+  const sunTarget = useMemo(() => new Object3D(), []);
+  const lampTarget = useMemo(() => new Object3D(), []);
+
+  useFrame(({ camera }, delta) => {
+    const { night, sunDirection, viewDistance } = daylight;
+    const x = Math.round(player.x / TEXEL) * TEXEL;
+    const z = Math.round(player.z / TEXEL) * TEXEL;
+    sunTarget.position.set(x, player.y, z);
+    sun.current.position.copy(sunTarget.position).addScaledVector(sunDirection, 120);
+    sun.current.color.copy(daylight.sun);
+    sun.current.intensity = daylight.sunPower;
+    ambient.current.intensity = daylight.ambient;
+
+    fog.current.color.copy(daylight.horizon);
+    fog.current.far = viewDistance * (1 - night * 0.2);
+    fog.current.near = viewDistance * 0.12;
+
+    const lampOn = quad.riding ? night > 0.3 : Boolean(session.save.gear.lamp) && night > 0.35;
+    const playing = useGameStore.getState().screen !== 'menu';
+    lamp.current.intensity = approach(lamp.current.intensity, lampOn && playing ? 60 : 0, 4, delta);
+    lamp.current.position.copy(camera.position);
+    camera.getWorldDirection(lampTarget.position).multiplyScalar(8).add(camera.position);
+
+    const flicker = 0.85 + Math.sin(clock.time * 13) * 0.08 + Math.sin(clock.time * 7.7) * 0.08;
+    fire.current.intensity = (12 + night * 45) * flicker;
+  });
+
+  return (
+    <>
+      <fog ref={fog} attach="fog" args={[0xb9d3dc, 20, 200]} />
+      <hemisphereLight ref={ambient} args={[0xdfeffa, 0x6d6a3e, 1.5]} />
+      <primitive object={sunTarget} />
+      <directionalLight
+        ref={sun}
+        target={sunTarget}
+        castShadow={quality < 3}
+        shadow-mapSize={[SHADOW_MAP, SHADOW_MAP]}
+        shadow-bias={-0.0006}
+        shadow-normalBias={0.06}
+      >
+        <orthographicCamera
+          attach="shadow-camera"
+          args={[-SHADOW_HALF, SHADOW_HALF, SHADOW_HALF, -SHADOW_HALF, 10, 260]}
+        />
+      </directionalLight>
+      <primitive object={lampTarget} />
+      <spotLight
+        ref={lamp} target={lampTarget} color={0xffe7b8}
+        intensity={0} distance={46} angle={0.62} penumbra={0.6} decay={1.2}
+      />
+      <pointLight ref={fire} position={[0, 1.2, 0]} color={0xff9440} distance={26} decay={1.4} />
+    </>
+  );
+}

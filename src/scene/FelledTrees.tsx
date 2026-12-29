@@ -1,0 +1,72 @@
+import { useFrame } from '@react-three/fiber';
+import { useRef } from 'react';
+import { Group } from 'three';
+import { SP } from '../data/species.ts';
+import { clock } from '../game/core/clock.ts';
+import { solidMaterial, swayMaterial } from '../game/models/materials.ts';
+import { TREE_MODELS } from '../game/models/treeModels.ts';
+import type { Tree } from '../game/world/forest.ts';
+import { useWorldStore, type CuttingTree, type FallingTree } from '../store/worldStore.ts';
+import { GrandpaFace } from './Yard.tsx';
+
+/** Подрубленные деревья, падающие деревья и пни. */
+export function FelledTrees() {
+  const cutting = useWorldStore((s) => s.cutting);
+  const falling = useWorldStore((s) => s.falling);
+  const stumps = useWorldStore((s) => s.stumps);
+  return (
+    <group dispose={null}>
+      {cutting.map((item) => <Cutting key={item.tree.id} item={item} />)}
+      {falling.map((fall) => <Falling key={fall.id} fall={fall} />)}
+      {stumps.map(({ tree, geometry }) => (
+        <mesh
+          key={tree.id} geometry={geometry} material={solidMaterial}
+          position={[tree.x, tree.y, tree.z]} castShadow receiveShadow dispose={null}
+        />
+      ))}
+    </group>
+  );
+}
+
+function Crown({ tree, cutHeight = 0 }: { tree: Tree; cutHeight?: number }) {
+  return (
+    <mesh
+      geometry={TREE_MODELS[tree.species]!.crown} material={swayMaterial}
+      position-y={-cutHeight} rotation-y={tree.rotation} scale={tree.scale} castShadow
+    />
+  );
+}
+
+function Cutting({ item }: { item: CuttingTree }) {
+  const { tree, cut } = item;
+  const group = useRef<Group>(null!);
+  useFrame(() => {
+    // Дрожит после удара топором, толстые деревья почти не шевелятся.
+    group.current.rotation.z =
+      Math.sin(clock.time * 60) * 0.006 * Math.min(1, 0.3 / tree.radius) * (item.shake > 0 ? 1 : 0);
+  });
+  return (
+    <group ref={group} position={[tree.x, tree.y, tree.z]} dispose={null}>
+      <mesh geometry={cut.geometry} material={solidMaterial} castShadow receiveShadow />
+      <Crown tree={tree} />
+    </group>
+  );
+}
+
+function Falling({ fall }: { fall: FallingTree }) {
+  const group = useRef<Group>(null!);
+  useFrame(() => {
+    group.current.position.copy(fall.position);
+    group.current.quaternion.setFromAxisAngle(fall.axis, fall.angle);
+  });
+  return (
+    <group ref={group} position={fall.start} dispose={null}>
+      <mesh
+        geometry={fall.geometry} material={solidMaterial}
+        position-y={-fall.cutHeight} castShadow receiveShadow
+      />
+      <Crown tree={fall.tree} cutHeight={fall.cutHeight} />
+      {fall.tree.species === SP.grandpa && <GrandpaFace cutHeight={fall.cutHeight} />}
+    </group>
+  );
+}

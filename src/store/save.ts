@@ -1,0 +1,116 @@
+import type { GearId } from '../data/gear.ts';
+
+/** Стопка одинаковых брёвен: штук, общий вес и общая цена. */
+export interface LogStack {
+  count: number;
+  weight: number;
+  price: number;
+}
+
+/** Груз: ключ это номер породы в SPECIES. */
+export type Cargo = Record<number, LogStack>;
+
+export interface Order {
+  species: number;
+  need: number;
+  delivered: number;
+  bonus: number;
+}
+
+/** Всё, что сохраняется между запусками. */
+export interface SaveData {
+  version: 1;
+  money: number;
+  axe: number;
+  /** 0 значит «пилы нет», иначе SAWS[saw - 1]. */
+  saw: number;
+  bag: number;
+  gear: Partial<Record<GearId, boolean>>;
+  tool: 'axe' | 'saw';
+  /** Острота топора, 0…100. */
+  sharpness: number;
+  /** Остаток бензина в секундах. */
+  fuel: number;
+  canisterFull: boolean;
+  inventory: Cargo;
+  trailer: Cargo;
+  /** Находки в карманах, ещё не проданные (номера в FINDS). */
+  pocketFinds: number[];
+  /** Сколько раз найдена каждая находка. */
+  finds: Record<number, number>;
+  /** Сколько деревьев каждой породы свалено. */
+  felled: Record<number, number>;
+  seenZones: Record<number, boolean>;
+  orders: Order[];
+  stats: { trees: number; cuts: number; sold: number; earned: number; seconds: number };
+  player: { x: number; z: number; yaw: number } | null;
+  quad: { x: number; z: number; yaw: number } | null;
+  /** Время суток, 0…1. */
+  dayTime: number;
+  finished: boolean;
+  muted: boolean;
+}
+
+export function createNewSave(): SaveData {
+  return {
+    version: 1,
+    money: 0,
+    axe: 0,
+    saw: 0,
+    bag: 0,
+    gear: {},
+    tool: 'axe',
+    sharpness: 100,
+    fuel: 0,
+    canisterFull: false,
+    inventory: {},
+    trailer: {},
+    pocketFinds: [],
+    finds: {},
+    felled: {},
+    seenZones: { 0: true },
+    orders: [],
+    stats: { trees: 0, cuts: 0, sold: 0, earned: 0, seconds: 0 },
+    player: null,
+    quad: null,
+    dayTime: 0.1,
+    finished: false,
+    muted: false,
+  };
+}
+
+const STORAGE_KEY = 'vali-les-react';
+
+export function loadSave(): SaveData {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const data = JSON.parse(raw) as SaveData;
+      if (data.version === 1) return { ...createNewSave(), ...data };
+    }
+  } catch {
+    // Повреждённое сохранение или запрет на localStorage: начинаем сначала.
+  }
+  return createNewSave();
+}
+
+export function writeSave(save: SaveData): void {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(save));
+  } catch {
+    // Нет места или localStorage запрещён: играть это не мешает.
+  }
+}
+
+export const cargoWeight = (cargo: Cargo): number =>
+  Math.round(Object.values(cargo).reduce((sum, s) => sum + s.weight, 0));
+
+export const cargoCount = (cargo: Cargo): number =>
+  Object.values(cargo).reduce((sum, s) => sum + s.count, 0);
+
+export function addToCargo(cargo: Cargo, species: number, weight: number, price: number): void {
+  const stack = (cargo[species] ??= { count: 0, weight: 0, price: 0 });
+  stack.count++;
+  stack.weight += weight;
+  stack.price += price;
+}

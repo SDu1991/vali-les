@@ -1,0 +1,201 @@
+import { Vector3 } from 'three';
+import { BAGS } from '../../data/gear.ts';
+import { ZONE } from '../../data/zones.ts';
+import { cargoWeight } from '../../store/save.ts';
+import { sounds } from '../core/audio.ts';
+import { input } from '../core/input.ts';
+import { approach, clamp } from '../core/math.ts';
+import { PLAY_RADIUS, WATER_LEVEL, groundHeight, zoneAt } from '../world/terrain.ts';
+import { forEachTreeNear } from '../world/forest.ts';
+import { YARD_BOXES } from '../world/yard.ts';
+import { SP } from '../../data/species.ts';
+import { burst } from './particles.ts';
+import { quad } from './quad.ts';
+import { session } from './session.ts';
+
+const EYE_HEIGHT = 1.68;
+const BODY_RADIUS = 0.34;
+
+export const player = {
+  x: 0, y: 0, z: 9,
+  /** Поворот головы: 0 смотрит на север (−z). */
+  yaw: 0,
+  pitch: -0.03,
+  velocityX: 0, velocityY: 0, velocityZ: 0,
+  airborne: false,
+  /** Отброс от упавшего дерева. */
+  knockX: 0, knockZ: 0,
+  speed: 0,
+  sprinting: false,
+  /** Пройденный путь: по нему качаются камера и руки. */
+  walked: 0,
+  /** Тряска и наклон камеры, затухают сами. */
+  shake: 0,
+  roll: 0,
+};
+
+let untilStep = 0;
+
+export function resetPlayer(x = 0, z = 9, yaw = 0): void {
+  Object.assign(player, {
+    x, z, yaw, y: groundHeight(x, z), pitch: -0.03, velocityX: 0, velocityY: 0, velocityZ: 0,
+    knockX: 0, knockZ: 0, airborne: false, shake: 0, roll: 0,
+  });
+}
+
+export function addShake(amount: number): void {
+  player.shake = Math.max(player.shake, amount);
+}
+
+const eye = new Vector3();
+const look = new Vector3();
+
+export function eyePosition(): Vector3 {
+  return eye.set(player.x, player.y + EYE_HEIGHT, player.z);
+}
+
+/** Куда смотрит игрок. Единичный вектор. */
+export function lookDirection(): Vector3 {
+  const flat = Math.cos(player.pitch);
+  return look.set(
+    -Math.sin(player.yaw) * flat, Math.sin(player.pitch), -Math.cos(player.yaw) * flat,
+  );
+}
+
+/** Выталкивает круг радиуса radius из деревьев и построек. Возвращает true при столкновении. */
+export function collide(body: { x: number; z: number }, radius: number): boolean {
+  let hit = false;
+  forEachTreeNear(body.x, body.z, 5, (tree) => {
+    const dx = body.x - tree.x;
+    const dz = body.z - tree.z;
+    const distance = Math.hypot(dx, dz);
+    const min = tree.radius * (tree.species === SP.grandpa ? 1.15 : 1.05) + radius;
+    if (distance < min && distance > 1e-4) {
+      body.x = tree.x + (dx / distance) * min;
+      body.z = tree.z + (dz / distance) * min;
+      hit = true;
+    }
+  });
+  for (const box of YARD_BOXES) {
+    const left = body.x - (box.minX - radius);
+    const right = box.maxX + radius - body.x;
+    const back = body.z - (box.minZ - radius);
+    const front = box.maxZ + radius - body.z;
+    const nearest = Math.min(left, right, back, front);
+    if (nearest <= 0) continue;
+    if (nearest === left) body.x = box.minX - radius;
+    else if (nearest === right) body.x = box.maxX + radius;
+    else if (nearest === back) body.z = box.minZ - radius;
+    else body.z = box.maxZ + radius;
+    hit = true;
+  }
+  const r = Math.hypot(body.x, body.z);
+  if (r > PLAY_RADIUS) {
+    body.x *= PLAY_RADIUS / r;
+    body.z *= PLAY_RADIUS / r;
+  }
+  return hit;
+}
+
+/** Куда игрок хочет идти: клавиши плюс джойстик, каждая ось от −1 до 1. */
+export function moveIntent(): { right: number; forward: number } {
+  const { keys, joystick } = input;
+  const axis = (plus: string[], minus: string[]): number =>
+    Number(plus.some((k) => keys.has(k))) - Number(minus.some((k) => keys.has(k)));
+  return {
+    right: clamp(axis(['KeyD', 'ArrowRight'], ['KeyA', 'ArrowLeft']) + joystick.x, -1, 1),
+    forward: clamp(axis(['KeyW', 'ArrowUp'], ['KeyS', 'ArrowDown']) - joystick.y, -1, 1),
+  };
+}
+
+/** Применяет накопленный поворот мыши или пальца. */
+export function updateLook(): void {
+  player.yaw -= input.lookX;
+  player.pitch = clamp(player.pitch - input.lookY, -1.45, 1.4);
+  input.lookX = 0;
+  input.lookY = 0;
+}
+
+export function updateWalking(dt: number): void {
+  const { gear, bag, inventory } = session.save;
+  let { right, forward } = moveIntent();
+  const length = Math.hypot(right, forward);
+  if (length > 1) {
+    right /= length;
+    forward /= length;
+  }
+
+  const inWater = groundHeight(player.x, player.z) < WATER_LEVEL - 0.05;
+  const load = cargoWeight(inventory) / BAGS[bag]!.capacity;
+  const joystickFull = Math.hypot(input.joystick.x, input.joystick.y) > 0.93;
+  player.sprinting = input.keys.has('ShiftLeft') || input.keys.has('ShiftRight') || joystickFull;
+  const speed =
+    (player.sprinting ? 7 : 4.7) *
+    (gear.boots2 ? 1.3 : gear.boots1 ? 1.15 : 1) *
+    (1 - load * 0.12) *
+    (inWater && !gear.boots2 ? 0.6 : 1);
+
+  // Разворачиваем желание «вперёд и вправо» по направлению взгляда.
+  const sin = Math.sin(player.yaw);
+  const cos = Math.cos(player.yaw);
+  const grip = player.airborne ? 3 : 11;
+  player.velocityX = approach(player.velocityX, (right * cos - forward * sin) * speed, grip, dt);
+  player.velocityZ = approach(player.velocityZ, (-right * sin - forward * cos) * speed, grip, dt);
+  player.x += (player.velocityX + player.knockX) * dt;
+  player.z += (player.velocityZ + player.knockZ) * dt;
+  player.knockX *= Math.exp(-dt * 5);
+  player.knockZ *= Math.exp(-dt * 5);
+  collide(player, BODY_RADIUS);
+  avoidQuad();
+
+  const ground = Math.max(groundHeight(player.x, player.z), WATER_LEVEL - 0.55);
+  if (input.keys.has('Space') && !player.airborne) {
+    player.velocityY = 5;
+    player.airborne = true;
+  }
+  if (player.airborne) {
+    player.velocityY -= 14 * dt;
+    player.y += player.velocityY * dt;
+    if (player.y <= ground) {
+      player.y = ground;
+      player.airborne = false;
+      footstep();
+    }
+  } else {
+    player.y = approach(player.y, ground, 16, dt);
+  }
+
+  player.speed = Math.hypot(player.velocityX, player.velocityZ);
+  player.walked += player.speed * dt;
+  untilStep += player.speed * dt;
+  if (untilStep > 2.1 && !player.airborne) {
+    untilStep = 0;
+    footstep();
+  }
+}
+
+function avoidQuad(): void {
+  if (!session.save.gear.quad) return;
+  const dx = player.x - quad.x;
+  const dz = player.z - quad.z;
+  const distance = Math.hypot(dx, dz);
+  if (distance < 1.15 && distance > 0.01) {
+    player.x = quad.x + (dx / distance) * 1.15;
+    player.z = quad.z + (dz / distance) * 1.15;
+  }
+}
+
+function footstep(): void {
+  if (groundHeight(player.x, player.z) < WATER_LEVEL) {
+    sounds.step('water');
+    burst(player.x, WATER_LEVEL + 0.05, player.z, { count: 5, color: 0xb6c4b4, speed: 1.5, life: 0.5 });
+  } else {
+    sounds.step(zoneAt(player.x, player.z) === ZONE.north ? 'snow' : 'ground');
+  }
+}
+
+/** Тряска и наклон камеры плавно проходят. */
+export function settleCamera(dt: number): void {
+  player.shake *= Math.exp(-dt * 5.5);
+  player.roll *= Math.exp(-dt * 3);
+}

@@ -1,0 +1,104 @@
+import Card from '@mui/material/Card';
+import CardContent from '@mui/material/CardContent';
+import Stack from '@mui/material/Stack';
+import Typography from '@mui/material/Typography';
+import { useState } from 'react';
+import { FINDS } from '../data/finds.ts';
+import { SP, SPECIES } from '../data/species.ts';
+import { ZONE, ZONES } from '../data/zones.ts';
+import { euro } from '../format.ts';
+import type { SaveData } from '../store/save.ts';
+import { useGameStore } from '../store/gameStore.ts';
+import { CardGrid, Meters, WoodSwatch } from './CardGrid.tsx';
+import { GameDialog, Speech } from './GameDialog.tsx';
+import { StatGrid } from './StatGrid.tsx';
+
+const TABS = ['Породы', 'Находки', 'Успехи'];
+
+export function JournalDialog() {
+  const save = useGameStore((s) => s.save);
+  const [tab, setTab] = useState(0);
+  return (
+    <GameDialog title="Журнал лесоруба" tabs={{ labels: TABS, value: tab, onChange: setTab }}>
+      {tab === 0 && <SpeciesList save={save} />}
+      {tab === 1 && <FindsList save={save} />}
+      {tab === 2 && <StatGrid save={save} />}
+    </GameDialog>
+  );
+}
+
+/** Порода известна, если её рубили или побывали в лесу, где она растёт. */
+function isKnown(species: number, save: SaveData): boolean {
+  if (save.felled[species]) return true;
+  if (species === SP.grandpa) return Boolean(save.seenZones[ZONE.grandpa]);
+  return ZONES.some((zone, i) => save.seenZones[i] && zone.mix.some(([s]) => s === species));
+}
+
+function SpeciesList({ save }: { save: SaveData }) {
+  return (
+    <CardGrid>
+      {SPECIES.map((sp, i) =>
+        isKnown(i, save) ? (
+          <Card key={sp.id}>
+            <CardContent>
+              <Stack spacing={1}>
+                <Typography variant="h3"><WoodSwatch color={sp.woodColor} />{sp.name}</Typography>
+                <Typography variant="body2" sx={{ color: 'text.secondary' }}>{sp.description}</Typography>
+                <Meters
+                  items={[
+                    { label: 'Твёрдость', value: Math.sqrt(sp.hardness / 10) },
+                    { label: 'Цена', value: Math.sqrt(sp.logPrice / 230) },
+                  ]}
+                />
+                <Typography variant="body2">
+                  Бревно: {euro(sp.logPrice)}, {sp.logWeight} кг. Свалено: {save.felled[i] ?? 0}
+                </Typography>
+              </Stack>
+            </CardContent>
+          </Card>
+        ) : (
+          <Unknown key={sp.id} title="Неизвестная порода" hint="Растёт где-то в неразведанном лесу." />
+        ),
+      )}
+    </CardGrid>
+  );
+}
+
+function FindsList({ save }: { save: SaveData }) {
+  return (
+    <>
+      <Speech>Находки прячутся в стволах. Некоторые попадаются только в своей породе.</Speech>
+      <CardGrid>
+        {FINDS.map((find, i) =>
+          save.finds[i] ? (
+            <Card key={find.name}>
+              <CardContent>
+                <Typography variant="h3" gutterBottom>{find.name}</Typography>
+                <Typography variant="body2" sx={{ color: 'text.secondary' }}>{find.description}</Typography>
+                <Typography variant="body2">Нашёл: {save.finds[i]}. Цена {euro(find.price)}</Typography>
+              </CardContent>
+            </Card>
+          ) : (
+            <Unknown
+              key={find.name} title="Не найдено"
+              hint={find.species === undefined
+                ? 'Может быть в любом дереве'
+                : `Подсказка: ${SPECIES[find.species]!.name.toLowerCase()}`}
+            />
+          ),
+        )}
+      </CardGrid>
+    </>
+  );
+}
+
+function Unknown({ title, hint }: { title: string; hint: string }) {
+  return (
+    <Card sx={{ opacity: 0.55 }}>
+      <CardContent>
+        <Typography variant="h3" gutterBottom>{title}</Typography>
+        <Typography variant="body2">{hint}</Typography>
+      </CardContent>
+    </Card>
+  );
+}

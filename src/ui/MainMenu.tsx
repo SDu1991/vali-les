@@ -1,0 +1,90 @@
+import VolumeOffIcon from '@mui/icons-material/VolumeOff';
+import VolumeUpIcon from '@mui/icons-material/VolumeUp';
+import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
+import Stack from '@mui/material/Stack';
+import Typography from '@mui/material/Typography';
+import { useEffect, useState } from 'react';
+import { play, restart, toggleSound } from '../game/systems/game.ts';
+import { useGameStore } from '../store/gameStore.ts';
+import { colors } from '../theme.ts';
+
+const CONTROLS = [
+  ['WASD', 'ходить'], ['Мышь', 'смотреть'], ['ЛКМ', 'рубить, можно держать'], ['E', 'действие'],
+  ['Q', 'топор / пила'], ['R', 'наточить / заправить'], ['Shift', 'бег'], ['Пробел', 'прыжок'],
+  ['M', 'карта'], ['J', 'журнал'], ['Esc', 'пауза'],
+] as const;
+
+export function MainMenu() {
+  const touch = useGameStore((s) => s.touch);
+  const muted = useGameStore((s) => s.save.muted);
+  const started = useGameStore((s) => s.save.stats.seconds > 5);
+
+  return (
+    <Stack
+      spacing={2}
+      sx={{
+        position: 'fixed', inset: 0, justifyContent: 'flex-end', alignItems: 'flex-start',
+        px: 'max(24px, 5vw)', pt: 3, pb: 'calc(30px + env(safe-area-inset-bottom, 0px))',
+        background:
+          'linear-gradient(0deg, rgba(16,35,28,.94), rgba(16,35,28,.55) 42%, transparent 75%)',
+      }}
+    >
+      <Typography
+        variant="h1"
+        sx={{ fontSize: 'clamp(54px, 13vw, 128px)', textShadow: `0 5px 0 ${colors.saw}` }}
+      >
+        Вали лес!
+      </Typography>
+      <Typography sx={{ maxWidth: '34em', fontSize: 17 }}>
+        Старый топор, пустой карман и лес до горизонта. Руби, продавай брёвна, купи бензопилу
+        и доберись до Деда-Дуба.
+      </Typography>
+      <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1 }}>
+        <Button variant="contained" size="large" onClick={play}>
+          {started ? 'Продолжить' : 'Играть'}
+        </Button>
+        <Button
+          variant="contained" size="large" onClick={toggleSound}
+          startIcon={muted ? <VolumeOffIcon /> : <VolumeUpIcon />}
+          sx={secondaryButton}
+        >
+          {muted ? 'Звук выключен' : 'Звук включён'}
+        </Button>
+        {started && <RestartButton />}
+      </Stack>
+      {!touch && (
+        <Stack direction="row" sx={{ flexWrap: 'wrap', columnGap: 2, rowGap: 0.5 }}>
+          {CONTROLS.map(([key, meaning]) => (
+            <Typography key={key} variant="body2">
+              <Box component="b" sx={{ color: 'secondary.main' }}>{key}</Box> {meaning}
+            </Typography>
+          ))}
+        </Stack>
+      )}
+    </Stack>
+  );
+}
+
+const secondaryButton = {
+  bgcolor: colors.firLight, color: 'text.primary', '&:hover': { bgcolor: '#27493c' },
+};
+
+/** Стирает игру только со второго нажатия, чтобы не потерять прогресс случайно. */
+function RestartButton() {
+  const [asking, setAsking] = useState(false);
+  useEffect(() => {
+    if (!asking) return;
+    const timer = setTimeout(() => setAsking(false), 3000);
+    return () => clearTimeout(timer);
+  }, [asking]);
+
+  return (
+    <Button
+      variant="contained" size="large" sx={secondaryButton}
+      onClick={() => (asking ? restart() : setAsking(true))}
+    >
+      {asking ? 'Точно стереть всё?' : 'Начать заново'}
+    </Button>
+  );
+}

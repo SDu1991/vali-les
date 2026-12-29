@@ -1,0 +1,158 @@
+import { flashHurt, useGameStore, type DialogId } from '../../store/gameStore.ts';
+import { createNewSave } from '../../store/save.ts';
+import { setEngine, setMuted, unlockAudio } from '../core/audio.ts';
+import { advanceClock } from '../core/clock.ts';
+import { capturePointer, input, releasePointer, resetInput } from '../core/input.ts';
+import { grandpaTree } from '../world/forest.ts';
+import { updateDaylight } from './daylight.ts';
+import { fillOrders } from './economy.ts';
+import { updateFalling, updateRegrowth } from './felling.ts';
+import { guide, publishHud, updateHud } from './hud.ts';
+import { updateFlying, updateLoose } from './logs.ts';
+import { updateParticles } from './particles.ts';
+import { player, resetPlayer, settleCamera, updateLook, updateWalking } from './player.ts';
+import { parkQuad, quad, updateDriving } from './quad.ts';
+import { commit, isSawInHands, session } from './session.ts';
+import { fixTool, hands, switchTool, updateCuttingTrees, updateTool } from './toolUse.ts';
+import { currentZone, updateZone } from './zones.ts';
+
+/** Главный файл движка: запуск, пауза, окна и порядок обновления систем. */
+
+/** Вызывается один раз, когда сцена готова. */
+export function initGame(): void {
+  const { save } = session;
+  fillOrders(save);
+  if (save.player) resetPlayer(save.player.x, save.player.z, save.player.yaw);
+  if (save.gear.quad) {
+    const { x, z, yaw } = save.quad ?? { x: 13, z: 12, yaw: Math.PI };
+    parkQuad(x, z, yaw);
+  }
+  if (save.finished) grandpaTree.state = 'down';
+  updateDaylight(0, 0);
+  commit();
+  useGameStore.setState({ screen: 'menu' });
+}
+
+let sinceRegrowth = 0;
+let sinceSave = 0;
+
+/** Один шаг игры. Вызывает scene/GameLoop.tsx перед отрисовкой каждого кадра. */
+export function updateGame(dt: number): void {
+  const { screen } = useGameStore.getState();
+  if (screen === 'loading' || screen === 'dialog') {
+    updateEngineSound(false);
+    return;
+  }
+  const playing = screen === 'play';
+  advanceClock(dt);
+  updateDaylight(playing ? dt : 0, playing ? currentZone.index : 0);
+
+  if (playing) {
+    session.save.stats.seconds += dt;
+    updateLook();
+    if (quad.riding) updateDriving(dt);
+    else updateWalking(dt);
+    settleCamera(dt);
+    updateTool(dt);
+    updateLoose(dt);
+    updateZone(dt);
+    updateHud(dt);
+    sinceRegrowth += dt;
+    if (sinceRegrowth > 3) {
+      sinceRegrowth = 0;
+      updateRegrowth();
+    }
+    sinceSave += dt;
+    if (sinceSave > 12) {
+      sinceSave = 0;
+      commit();
+    }
+  }
+  updateCuttingTrees(dt);
+  updateFalling(dt);
+  updateFlying(dt);
+  updateParticles(dt);
+  updateEngineSound(playing);
+}
+
+function updateEngineSound(playing: boolean): void {
+  if (!playing) setEngine(50, 400, 0);
+  else if (quad.riding) setEngine(48 + Math.abs(quad.speed) * 7, 420, 0.13);
+  else if (!isSawInHands() || session.save.fuel <= 0) setEngine(50, 400, 0);
+  else if (hands.saw === 'cutting') setEngine(118 + Math.random() * 14, 1500, 0.17);
+  else if (hands.saw === 'revving') setEngine(150, 1900, 0.17);
+  else setEngine(52, 420, 0.035);
+}
+
+/* ---------- Экраны ---------- */
+
+/** Кнопка «Играть» или «Продолжить». */
+export function play(): void {
+  unlockAudio(session.save.muted);
+  useGameStore.setState({ screen: 'play', dialog: null });
+  publishHud();
+  capturePointer();
+}
+
+export function pause(): void {
+  resetInput();
+  useGameStore.setState({ screen: 'menu', dialog: null });
+  releasePointer();
+  commit();
+}
+
+export function openDialog(dialog: DialogId): void {
+  resetInput();
+  commit();
+  useGameStore.setState({ screen: 'dialog', dialog });
+  releasePointer();
+}
+
+export function closeDialog(): void {
+  useGameStore.setState({ screen: 'play', dialog: null });
+  publishHud();
+  commit();
+  capturePointer();
+}
+
+export function toggleSound(): void {
+  session.save.muted = !session.save.muted;
+  setMuted(session.save.muted);
+  commit();
+}
+
+/** Стирает сохранение. Страница перезагружается, и лес вырастает заново. */
+export function restart(): void {
+  const { muted } = session.save;
+  session.save = { ...createNewSave(), muted };
+  resetPlayer();
+  commit();
+  location.reload();
+}
+
+export function runAction(): void {
+  guide.action?.run();
+}
+
+const DIALOG_KEYS: Partial<Record<string, DialogId>> = { KeyM: 'map', KeyJ: 'journal' };
+
+export function handleKey(code: string): void {
+  const { screen, dialog } = useGameStore.getState();
+  const requested = DIALOG_KEYS[code];
+  if (screen === 'dialog') {
+    // Повторное нажатие той же клавиши закрывает окно. Esc обрабатывает сам Dialog из MUI.
+    if (requested && requested === dialog) closeDialog();
+    return;
+  }
+  if (screen !== 'play') return;
+  if (requested) openDialog(requested);
+  else if (code === 'KeyE' || code === 'KeyF') runAction();
+  else if (code === 'KeyQ') switchTool();
+  else if (code === 'KeyR') fixTool();
+  else if (code === 'KeyP' || code === 'Escape') pause();
+}
+
+// Инструменты для отладки: в консоли браузера можно набрать, например, game.save.money = 5000
+if (import.meta.env.DEV) {
+  Object.assign(window, { game: { get save() { return session.save; }, player, quad, hands, input, flashHurt } });
+}

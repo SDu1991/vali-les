@@ -1,0 +1,25 @@
+import { SP } from './species.ts';
+
+/** Находки, которые иногда выпадают из сваленных деревьев. */
+export interface Find {
+  name: string;
+  price: number;
+  description: string;
+  color: number;
+  /** Если задано, находка попадается только в этой породе. */
+  species?: number;
+}
+
+export const FINDS: Find[] = [
+  { name: 'Подкова', price: 25, color: 0xaab4b8, description: 'Вросла в ствол. На удачу.' },
+  { name: 'Дупло с мёдом', price: 40, color: 0xffb52e, description: 'Пчёлы были против.' },
+  { name: 'Сорочий клад', price: 90, color: 0xdfe6ea, species: SP.birch, description: 'Ложки, пуговицы, одна серьга.' },
+  { name: 'Янтарь с мухой', price: 110, color: 0xf0901a, species: SP.pine, description: 'Муха не пострадала. Ей было всё равно.' },
+  { name: 'Старинная монета', price: 140, color: 0xd8b04a, description: 'Кто-то копил ещё до тебя.' },
+  { name: 'Шишка-великан', price: 180, color: 0x8a5a30, species: SP.cedar, description: 'Белки в трауре.' },
+  { name: 'Топор прадеда', price: 260, color: 0x9fb0b8, species: SP.oak, description: 'Застрял тут лет сто назад.' },
+  { name: 'Болотный изумруд', price: 700, color: 0x2fd07a, species: SP.bogOak, description: 'Зелёный, как взгляд кикиморы.' },
+];
+
+/** Вероятность находки в одном дереве. */
+export const FIND_CHANCE = 0.13;

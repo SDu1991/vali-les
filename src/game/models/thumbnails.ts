@@ -1,0 +1,127 @@
+import * as THREE from 'three';
+import { BAGS } from '../../data/gear.ts';
+import { AXES, SAWS } from '../../data/tools.ts';
+import { ModelBuilder, transform } from './ModelBuilder.ts';
+import { solidMaterial } from './materials.ts';
+import { makeAxe, makeSaw } from './toolModels.ts';
+import { WHEEL_POSITIONS, makeQuadBody, makeTrailer, makeWheel } from './vehicleModels.ts';
+
+/** Рисует картинки товаров для лавки из тех же 3D-моделей, что и в игре. */
+
+const WIDTH = 440;
+const HEIGHT = 220;
+
+const mesh = (geometry: THREE.BufferGeometry): THREE.Mesh => new THREE.Mesh(geometry, solidMaterial);
+
+function bootsModel(tall: boolean): THREE.Object3D {
+  const b = new ModelBuilder();
+  const color = tall ? 0x3f6d4a : 0x6b4326;
+  for (const x of [-0.5, 0.5]) {
+    b.box([0.42, tall ? 1.5 : 1, 0.45], [x, tall ? 0.7 : 0.5, 0], color);
+    b.box([0.44, 0.35, 0.95], [x, 0.1, 0.25], color);
+    b.box([0.49, 0.11, 1.01], [x, -0.1, 0.25], tall ? 0xffc22e : 0x2a2a2a);
+  }
+  return mesh(b.build());
+}
+
+function bagModel(level: number): THREE.Object3D {
+  const b = new ModelBuilder();
+  if (level === 1) {
+    for (const x of [-0.35, 0.35]) {
+      const strap = new THREE.TorusGeometry(0.6, 0.08, 5, 16, Math.PI * 1.4);
+      b.add(strap, transform(x, 0, 0, 0, Math.PI / 2), 0x7a4a2a);
+    }
+    b.box([0.8, 0.12, 0.1], [0, 0.1, -0.5], 0x4a2f1c);
+    return mesh(b.build());
+  }
+  const colors = [0, 0, 0xc79a5a, 0x5d6e36, 0x2c3136];
+  b.box([0.9 + level * 0.12, 1.2 + level * 0.15, 0.5], [0, 0, 0], colors[level]!);
+  for (let k = 0; k <= level; k++) {
+    const position: [number, number, number] = [0, 0.85 + level * 0.08, -0.3 + k * 0.2];
+    b.cylinder(0.13, 1.7, position, 0xb5703a, [0, 0, Math.PI / 2]);
+  }
+  if (level > 2) {
+    for (const x of [-0.6, 0.6]) {
+      b.box([0.08, 2.2, 0.08], [x, 0.1, -0.3], level === 4 ? 0xff6a13 : 0x4a4a4a);
+    }
+  }
+  return mesh(b.build());
+}
+
+function quadModel(): THREE.Object3D {
+  const group = new THREE.Group();
+  group.add(mesh(makeQuadBody()));
+  const wheel = makeWheel();
+  for (const position of WHEEL_POSITIONS) {
+    const part = mesh(wheel);
+    part.position.set(...position);
+    group.add(part);
+  }
+  return group;
+}
+
+export function renderThumbnails(): Record<string, string> {
+  const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+  renderer.setSize(WIDTH, HEIGHT, false);
+  renderer.setClearColor(0xd9c08f);
+
+  const scene = new THREE.Scene();
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xb09a70, 2.2));
+  const light = new THREE.DirectionalLight(0xffffff, 2.2);
+  light.position.set(-1, 2, 2);
+  scene.add(light);
+  const camera = new THREE.PerspectiveCamera(24, WIDTH / HEIGHT, 0.1, 60);
+
+  const result: Record<string, string> = {};
+  const shoot = (name: string, model: THREE.Object3D, rotation: [number, number, number]): void => {
+    model.rotation.set(...rotation);
+    const holder = new THREE.Group();
+    holder.add(model);
+    // Ставим модель в центр кадра и отодвигаем камеру по её размеру.
+    const bounds = new THREE.Box3().setFromObject(model);
+    const size = bounds.getSize(new THREE.Vector3());
+    holder.position.copy(bounds.getCenter(new THREE.Vector3())).negate();
+    camera.position.z = Math.max(size.y, size.x / 2) * 2.75 + size.z / 2;
+    scene.add(holder);
+    renderer.render(scene, camera);
+    result[name] = renderer.domElement.toDataURL('image/jpeg', 0.85);
+    scene.remove(holder);
+  };
+
+  AXES.forEach((_, i) => shoot(`axe${i}`, mesh(makeAxe(i)), [0, 0.25, 1.25]));
+  SAWS.forEach((_, i) => {
+    const { body, chain } = makeSaw(i + 1);
+    const group = new THREE.Group();
+    group.add(mesh(body), mesh(chain));
+    shoot(`saw${i + 1}`, group, [0.12, 1.2, 0]);
+  });
+  BAGS.forEach((_, i) => {
+    if (i > 0) shoot(`bag${i}`, bagModel(i), [0.2, 0.6, 0]);
+  });
+  shoot('boots1', bootsModel(false), [0.2, 0.7, 0]);
+  shoot('boots2', bootsModel(true), [0.2, 0.7, 0]);
+
+  const stone = new ModelBuilder()
+    .box([1.6, 0.35, 0.5], [0, 0, 0], 0x8a8f90)
+    .box([1.6, 0.12, 0.5], [0, 0.22, 0], 0xc9905a);
+  shoot('stone', mesh(stone.build()), [0.5, 0.5, 0]);
+
+  const lamp = new ModelBuilder()
+    .add(new THREE.TorusGeometry(0.6, 0.09, 6, 16), transform(0, 0, -0.4, Math.PI / 2), 0x2f5a8a)
+    .cylinder([0.24, 0.2], 0.3, [0, 0, 0.3], 0x2a2f33, [Math.PI / 2, 0, 0])
+    .cylinder(0.2, 0.05, [0, 0, 0.46], 0xfff2b0, [Math.PI / 2, 0, 0]);
+  shoot('lamp', mesh(lamp.build()), [0.35, 0.5, 0]);
+
+  const canister = new ModelBuilder()
+    .box([0.95, 1.2, 0.45], [0, 0, 0], 0xd8412a)
+    .box([0.5, 0.1, 0.12], [0, 0.78, 0], 0xd8412a)
+    .cylinder([0.09, 0.12], 0.3, [0.36, 0.7, 0], 0x222222, [0, 0, -0.5]);
+  shoot('canister', mesh(canister.build()), [0.15, 0.6, 0]);
+
+  shoot('quad', quadModel(), [0.25, -0.9, 0]);
+  shoot('bigTrailer', mesh(makeTrailer(true)), [0.3, -0.9, 0]);
+
+  renderer.dispose();
+  renderer.forceContextLoss();
+  return result;
+}

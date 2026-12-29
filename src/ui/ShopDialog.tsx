@@ -1,0 +1,151 @@
+import Button from '@mui/material/Button';
+import Card from '@mui/material/Card';
+import CardActions from '@mui/material/CardActions';
+import CardContent from '@mui/material/CardContent';
+import CardMedia from '@mui/material/CardMedia';
+import Typography from '@mui/material/Typography';
+import { useState } from 'react';
+import { BAGS, GEAR, VEHICLES, type Gear } from '../data/gear.ts';
+import { SHOPKEEPER_LINES } from '../data/phrases.ts';
+import { AXES, SAWS } from '../data/tools.ts';
+import { euro } from '../format.ts';
+import { pick } from '../game/core/math.ts';
+import { buy, itemPrice, type ShopItem } from '../game/systems/economy.ts';
+import type { SaveData } from '../store/save.ts';
+import { useGameStore } from '../store/gameStore.ts';
+import { CardGrid, Meters, type Meter } from './CardGrid.tsx';
+import { GameDialog, Speech } from './GameDialog.tsx';
+
+const TABS = ['Топоры', 'Бензопилы', 'Снаряжение', 'Техника'];
+
+interface Product {
+  item: ShopItem;
+  /** Имя картинки из game/models/thumbnails.ts. */
+  image: string;
+  name: string;
+  description: string;
+  meters?: Meter[];
+  /** Почему купить нельзя: уже есть или сначала нужно что-то другое. */
+  owned?: string;
+  blocked?: string;
+}
+
+const lastAxe = AXES.at(-1)!;
+const lastSaw = SAWS.at(-1)!;
+
+function axeProducts(save: SaveData): Product[] {
+  return AXES.map((axe, level) => ({
+    item: { kind: 'axe', level }, image: `axe${level}`, name: axe.name, description: axe.description,
+    meters: [
+      { label: 'Сила', value: axe.power / lastAxe.power },
+      { label: 'Скорость', value: (0.75 - axe.swingTime) / 0.28 },
+      { label: 'Стойкость', value: 0.45 / axe.wear },
+    ],
+    owned: level === save.axe ? 'Твой топор' : level < save.axe ? 'Уже есть лучше' : undefined,
+  }));
+}
+
+function sawProducts(save: SaveData): Product[] {
+  return SAWS.map((saw, i) => {
+    const level = i + 1;
+    return {
+      item: { kind: 'saw', level }, image: `saw${level}`, name: saw.name, description: saw.description,
+      meters: [
+        { label: 'Мощность', value: Math.sqrt(saw.power / lastSaw.power) },
+        { label: `Бак, ${saw.tank} с`, value: saw.tank / lastSaw.tank },
+      ],
+      owned: level === save.saw ? 'Твоя пила' : level < save.saw ? 'Уже есть лучше' : undefined,
+    };
+  });
+}
+
+function gearProduct(gear: Gear, save: SaveData): Product {
+  const { requires } = gear;
+  const ready = !requires || (requires.item === 'saw' ? save.saw > 0 : save.gear[requires.item]);
+  return {
+    item: { kind: 'gear', id: gear.id }, image: gear.id, name: gear.name,
+    description: gear.description,
+    owned: save.gear[gear.id] ? 'Куплено' : undefined,
+    blocked: ready ? undefined : requires!.hint,
+  };
+}
+
+function bagProducts(save: SaveData): Product[] {
+  const level = save.bag + 1;
+  const bag = BAGS[level];
+  if (!bag) return [];
+  return [{
+    item: { kind: 'bag', level }, image: `bag${level}`, name: bag.name,
+    description: `Унесёшь ${bag.capacity} кг вместо ${BAGS[save.bag]!.capacity}.`,
+  }];
+}
+
+function productsFor(tab: number, save: SaveData): Product[] {
+  if (tab === 0) return axeProducts(save);
+  if (tab === 1) return sawProducts(save);
+  if (tab === 2) return [...bagProducts(save), ...GEAR.map((g) => gearProduct(g, save))];
+  return VEHICLES.map((v) => gearProduct(v, save));
+}
+
+export function ShopDialog() {
+  const save = useGameStore((s) => s.save);
+  const [tab, setTab] = useState(0);
+  const [line, setLine] = useState(() =>
+    !save.saw && save.money >= SAWS[0]!.price
+      ? 'О, при деньгах! «Соседка» как раз тебя заждалась.'
+      : pick(SHOPKEEPER_LINES),
+  );
+  const handleBuy = (item: ShopItem): void => {
+    if (buy(item)) setLine(pick(SHOPKEEPER_LINES));
+  };
+
+  return (
+    <GameDialog
+      title="Лесная лавка" aside={euro(save.money)}
+      tabs={{ labels: TABS, value: tab, onChange: setTab }}
+    >
+      <Speech>Степаныч: «{line}»</Speech>
+      <CardGrid>
+        {productsFor(tab, save).map((product) => (
+          <ProductCard key={product.image} product={product} money={save.money} onBuy={handleBuy} />
+        ))}
+      </CardGrid>
+    </GameDialog>
+  );
+}
+
+interface ProductCardProps {
+  product: Product;
+  money: number;
+  onBuy: (item: ShopItem) => void;
+}
+
+function ProductCard({ product, money, onBuy }: ProductCardProps) {
+  const image = useGameStore((s) => s.thumbnails[product.image]);
+  const missing = itemPrice(product.item) - money;
+  return (
+    <Card sx={{ display: 'flex', flexDirection: 'column' }}>
+      {image && <CardMedia component="img" image={image} alt="" sx={{ height: 112, objectFit: 'contain', bgcolor: '#d9c08f' }} />}
+      <CardContent sx={{ flex: 1, pb: 0.5 }}>
+        <Typography variant="h3" gutterBottom>{product.name}</Typography>
+        <Typography variant="body2" sx={{ color: 'text.secondary', mb: 1 }}>{product.description}</Typography>
+        {product.meters && <Meters items={product.meters} />}
+      </CardContent>
+      <CardActions sx={{ p: 1.5 }}>
+        {product.owned ? (
+          <Typography sx={{ color: 'success.main', fontWeight: 700, width: '100%', textAlign: 'center', py: 1.2 }}>
+            {product.owned}
+          </Typography>
+        ) : (
+          <Button
+            variant="contained" fullWidth disabled={Boolean(product.blocked) || missing > 0}
+            onClick={() => onBuy(product.item)}
+          >
+            {product.blocked ??
+              (missing > 0 ? `Не хватает ${euro(missing)}` : `Купить за ${euro(itemPrice(product.item))}`)}
+          </Button>
+        )}
+      </CardActions>
+    </Card>
+  );
+}

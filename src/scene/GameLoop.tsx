@@ -21,6 +21,12 @@ export function GameLoop() {
     initGame();
   }, []);
 
+  // В режиме разработки сцену и рендерер видно из консоли браузера: удобно мерить скорость.
+  const three = useThree((state) => state.get);
+  useEffect(() => {
+    if (import.meta.env.DEV) Object.assign(window, { three });
+  }, [three]);
+
   useFrame((_, delta) => updateGame(Math.min(delta, MAX_STEP)), FRAME_ORDER.game);
   return null;
 }

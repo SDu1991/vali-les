@@ -6,6 +6,7 @@ import { ANIMAL_MODELS, type AnimalModel } from '../game/models/animalModels.ts'
 import { solidMaterial } from '../game/models/materials.ts';
 import { animals, type Animal } from '../game/systems/animals.ts';
 import { groundHeight } from '../game/world/terrain.ts';
+import { isInView } from './view.ts';
 
 /** Все звери леса. Думает за них game/systems/animals.ts, а здесь только движение частей тела. */
 export function Animals() {
@@ -18,23 +19,26 @@ export function Animals() {
   );
 }
 
-const SHADOW_DISTANCE = 35;
-
 function AnimalView({ animal, model }: { animal: Animal; model: AnimalModel }) {
   const root = useRef<Group>(null!);
   const frame = useRef<Group>(null!);
   const head = useRef<Mesh>(null!);
   const tail = useRef<Mesh>(null);
   const legs = useRef<Group>(null!);
+  const shadow = useRef(false);
 
-  useFrame(({ camera }) => {
-    root.current.visible = animal.active;
-    if (!animal.active) return;
+  useFrame(() => {
+    const visible = animal.active && isInView(animal.x, animal.y + 1, animal.z, 3);
+    root.current.visible = visible || animal.near;
+    // Матрицы спрятанных зверей Three.js не пересчитывает.
+    root.current.matrixAutoUpdate = frame.current.matrixAutoUpdate = root.current.visible;
+    if (!root.current.visible) return;
     root.current.position.set(animal.x, animal.y, animal.z);
     root.current.rotation.set(slope(animal), animal.yaw, 0, 'YXZ');
     animate(animal, model, frame.current, head.current, tail.current, legs.current);
-    const near = Math.hypot(camera.position.x - animal.x, camera.position.z - animal.z) < SHADOW_DISTANCE;
-    frame.current.children.forEach((part) => (part.castShadow = near));
+    if (shadow.current === animal.near) return;
+    shadow.current = animal.near;
+    root.current.traverse((part) => (part.castShadow = animal.near));
   });
 
   return (
@@ -47,7 +51,7 @@ function AnimalView({ animal, model }: { animal: Animal; model: AnimalModel }) {
         )}
         <group ref={legs}>
           {model.legs.map((leg, i) => (
-            <mesh key={i} geometry={leg.geometry} position={leg.pivot} material={solidMaterial} castShadow />
+            <mesh key={i} geometry={leg.geometry} position={leg.pivot} material={solidMaterial} />
           ))}
         </group>
       </group>

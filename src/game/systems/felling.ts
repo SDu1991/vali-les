@@ -14,7 +14,7 @@ import { UP } from '../models/ModelBuilder.ts';
 import { trunkRadius, trunkTop } from '../models/treeModels.ts';
 import { slicePart, thinnestLevel } from '../models/trunkCut.ts';
 import { WATER_LEVEL, groundHeight } from '../world/terrain.ts';
-import { forEachTreeNear, syncTreeInstance, type Tree } from '../world/forest.ts';
+import { forEachTreeNear, touchForest, type Tree } from '../world/forest.ts';
 import { scareAnimals } from './animals.ts';
 import { dropAcorn, dropFind, dropLog } from './logs.ts';
 import { burst } from './particles.ts';
@@ -282,7 +282,7 @@ export function updateRegrowth(): void {
     const far = Math.hypot(tree.x - player.x, tree.z - player.z) > 45;
     if (tree.species === SP.grandpa || !far || clock.time - stump.cutAt < REGROW_SECONDS) continue;
     tree.state = 'standing';
-    syncTreeInstance(tree);
+    touchForest();
     removeItem('stumps', stump);
     stump.geometry.dispose();
   }

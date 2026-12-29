@@ -8,7 +8,7 @@ import { clock } from '../core/clock.ts';
 import { input } from '../core/input.ts';
 import { randomRange } from '../core/math.ts';
 import { carve, createTrunkCut } from '../models/trunkCut.ts';
-import { syncTreeInstance } from '../world/forest.ts';
+import { touchForest } from '../world/forest.ts';
 import { findTarget, type Target } from './aim.ts';
 import { buckTrunk, fellTree } from './felling.ts';
 import { burst } from './particles.ts';
@@ -170,7 +170,7 @@ export function startCutting(tree: CuttingTree['tree']): CuttingTree {
   if (existing) return existing;
   const cutting: CuttingTree = { tree, cut: createTrunkCut(tree), shake: 0 };
   tree.state = 'cutting';
-  syncTreeInstance(tree);
+  touchForest();
   addItem('cutting', cutting);
   return cutting;
 }

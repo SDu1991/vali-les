@@ -39,6 +39,8 @@ export interface Animal {
   dangerZ: number;
   /** Рядом ли игрок: далёких зверей не считаем и не рисуем. */
   active: boolean;
+  /** Достаточно близко, чтобы бросать тень. */
+  near: boolean;
 }
 
 /** Дальше этого расстояния зверь замирает и не рисуется, м. */
@@ -82,7 +84,7 @@ function settle(): Animal[] {
         list.push({
           id: list.length, species, kind, homeX: x, homeZ: z, x, z, y: groundHeight(x, z),
           yaw, targetYaw: yaw, targetX: x, targetZ: z, speed: 0, mood: 'graze', timer: random() * 6,
-          step: random() * TAU, gaze: 0, dangerX: 0, dangerZ: 0, active: false,
+          step: random() * TAU, gaze: 0, dangerX: 0, dangerZ: 0, active: false, near: false,
         });
       }
     }
@@ -120,6 +122,7 @@ export function updateAnimals(dt: number): void {
   for (const animal of animals) {
     const distance = Math.hypot(animal.x - player.x, animal.z - player.z);
     animal.active = distance < ACTIVE_DISTANCE;
+    animal.near = distance < 35;
     if (!animal.active) continue;
     think(animal, distance, dt);
     move(animal, dt);

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { weld } from './weld.ts';
 import { SOLID_UV, leafRect, type LeafKind } from './leafAtlas.ts';
 
 export const UP = new THREE.Vector3(0, 1, 0);
@@ -179,12 +180,13 @@ export class ModelBuilder {
   }
 
   build(): THREE.BufferGeometry {
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute(this.positions, 3));
-    geometry.setAttribute('normal', new THREE.Float32BufferAttribute(this.normals, 3));
-    geometry.setAttribute('color', new THREE.Float32BufferAttribute(this.colors, 3));
-    if (this.options.leaves) geometry.setAttribute('uv', new THREE.Float32BufferAttribute(this.uvs, 2));
-    if (this.options.bark) geometry.setAttribute('aBark', new THREE.Float32BufferAttribute(this.bark, 1));
+    const geometry = weld({
+      position: { data: this.positions, size: 3 },
+      normal: { data: this.normals, size: 3 },
+      color: { data: this.colors, size: 3 },
+      ...(this.options.leaves && { uv: { data: this.uvs, size: 2 } }),
+      ...(this.options.bark && { aBark: { data: this.bark, size: 1 } }),
+    });
     geometry.computeBoundingSphere();
     return geometry;
   }

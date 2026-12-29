@@ -17,13 +17,11 @@ export interface Particle {
   gravity: number;
   drag: number;
   color: Color;
-  /** Цвет изменился, его надо передать видеокарте. */
-  fresh: boolean;
 }
 
 export const particles: Particle[] = Array.from({ length: PARTICLE_COUNT }, () => ({
   x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, sizeX: 0, sizeY: 0, sizeZ: 0,
-  angle: 0, spin: 0, life: 0, maxLife: 1, gravity: 0, drag: 0, color: new Color(), fresh: false,
+  angle: 0, spin: 0, life: 0, maxLife: 1, gravity: 0, drag: 0, color: new Color(),
 }));
 
 export interface BurstOptions {
@@ -71,7 +69,6 @@ export function burst(x: number, y: number, z: number, options: BurstOptions): v
     p.drag = drag;
     p.color.set(typeof color === 'number' ? color : color[i % color.length]!);
     p.color.multiplyScalar(randomRange(0.85, 1.1));
-    p.fresh = true;
   }
 }
 

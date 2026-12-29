@@ -22,19 +22,21 @@ export function Particles() {
 
   useFrame(() => {
     const mesh = ref.current;
-    particles.forEach((p, i) => {
+    let count = 0;
+    for (const p of particles) {
+      if (p.life <= 0) continue;
       // В последнюю треть жизни частица уменьшается.
-      const size = p.life <= 0 ? 0 : Math.min(1, (p.life / p.maxLife) * 3);
+      const size = Math.min(1, (p.life / p.maxLife) * 3);
       position.set(p.x, p.y, p.z);
       rotation.setFromEuler(euler.set(p.angle, p.angle * 0.7, p.angle * 0.4));
       scale.set(p.sizeX, p.sizeY, p.sizeZ).multiplyScalar(size);
-      mesh.setMatrixAt(i, matrix.compose(position, rotation, scale));
-      if (p.fresh) {
-        p.fresh = false;
-        mesh.setColorAt(i, p.color);
-        mesh.instanceColor!.needsUpdate = true;
-      }
-    });
+      mesh.setMatrixAt(count, matrix.compose(position, rotation, scale));
+      mesh.setColorAt(count++, p.color);
+    }
+    mesh.count = count;
+    mesh.visible = count > 0;
+    if (!count) return;
+    mesh.instanceColor!.needsUpdate = true;
     mesh.instanceMatrix.needsUpdate = true;
   });
 

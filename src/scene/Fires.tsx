@@ -6,27 +6,11 @@ import {
 } from 'three';
 import { clock } from '../game/core/clock.ts';
 import { solidMaterial } from '../game/models/materials.ts';
+import { QUICK_NOISE, noiseUniform } from '../game/models/noiseTexture.ts';
 import { makeCampfire } from '../game/models/yardModel.ts';
 import { fireStrength, yardFire } from '../game/systems/fires.ts';
 import { useGameStore } from '../store/gameStore.ts';
 import { useWorldStore, type Campfire } from '../store/worldStore.ts';
-
-/** Общие кусочки шейдеров: плавный трёхмерный шум. */
-const NOISE = /* glsl */ `
-  float hash(vec3 p) {
-    p = fract(p * 0.1031);
-    p += dot(p, p.yzx + 33.33);
-    return fract((p.x + p.y) * p.z);
-  }
-  float noise(vec3 p) {
-    vec3 i = floor(p);
-    vec3 f = fract(p);
-    f = f * f * (3.0 - 2.0 * f);
-    return mix(
-      mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y),
-      mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y),
-      f.z);
-  }`;
 
 /** Высота и ширина коробки, внутри которой горит пламя, м. */
 const FLAME = { width: 1.9, height: 2.7 };
@@ -51,14 +35,14 @@ const flameFragment = /* glsl */ `
   varying vec3 vCamera;
   uniform float uTime, uStrength, uSeed;
   uniform int uSteps;
-  ${NOISE}
+  ${QUICK_NOISE}
 
   float turbulence(vec3 p) {
-    float v = noise(p) * 0.55;
+    float v = quickNoise(p) * 0.55;
     p = p * 2.07 + vec3(0.0, -uTime * 1.1, 0.0);
-    v += noise(p) * 0.29;
+    v += quickNoise(p) * 0.29;
     p = p * 2.11 + vec3(0.0, -uTime * 1.7, 0.0);
-    return v + noise(p) * 0.16;
+    return v + quickNoise(p) * 0.16;
   }
 
   /** Насколько горячо в точке, 0…1. */
@@ -67,11 +51,13 @@ const flameFragment = /* glsl */ `
     if (h < 0.0 || h > 1.0) return 0.0;
     // Пламя покачивается целиком, чем выше, тем сильнее.
     float sway = h * h * 0.55;
-    p.x += (noise(vec3(p.y * 1.1 - uTime * 1.5, uSeed, 3.0)) - 0.5) * sway * 1.6;
-    p.z += (noise(vec3(7.0, uSeed, p.y * 1.1 - uTime * 1.3)) - 0.5) * sway * 1.6;
+    p.x += (quickNoise(vec3(p.y * 1.1 - uTime * 1.5, uSeed, 3.0)) - 0.5) * sway * 1.6;
+    p.z += (quickNoise(vec3(7.0, uSeed, p.y * 1.1 - uTime * 1.3)) - 0.5) * sway * 1.6;
     float r = length(p.xz);
     // Внизу очаг широкий, кверху сходится в острые языки.
     float width = 0.56 * pow(1.0 - h, 0.62) * smoothstep(-0.12, 0.13, h) + 0.02;
+    // Далеко от языков жара точно нет: шум здесь можно не считать.
+    if (r > width * 1.0 + 0.95) return 0.0;
     float n = turbulence(vec3(p.x * 2.5, p.y * 1.35 - uTime * 2.7, p.z * 2.5) + uSeed);
     float body = 1.0 - r / width;
     return clamp(body * 0.95 + (n - 0.52) * (1.15 + h * 2.7) - h * h * 0.5, 0.0, 1.0);
@@ -125,13 +111,13 @@ const flameFragment = /* glsl */ `
 const coalFragment = /* glsl */ `
   varying vec2 vUv;
   uniform float uTime, uStrength, uSeed;
-  ${NOISE}
+  ${QUICK_NOISE}
   void main() {
     vec2 p = (vUv - 0.5) * 2.0;
     float r = length(p);
-    float lumps = noise(vec3(p * 5.5, uSeed));
-    float cracks = 1.0 - abs(noise(vec3(p * 9.0, uSeed + 5.0)) * 2.0 - 1.0);
-    float breath = 0.65 + 0.35 * noise(vec3(p * 2.2, uTime * 0.45 + uSeed));
+    float lumps = quickNoise(vec3(p * 5.5, uSeed));
+    float cracks = 1.0 - abs(quickNoise(vec3(p * 9.0, uSeed + 5.0)) * 2.0 - 1.0);
+    float breath = 0.65 + 0.35 * quickNoise(vec3(p * 2.2, uTime * 0.45 + uSeed));
     float hot = smoothstep(0.45, 0.95, cracks * 0.7 + (1.0 - r) * 0.62) * breath * uStrength;
     vec3 ash = mix(vec3(0.09, 0.075, 0.07), vec3(0.34, 0.31, 0.29), lumps);
     vec3 color = ash + mix(vec3(1.0, 0.14, 0.02), vec3(1.0, 0.62, 0.2), hot) * hot * 2.4;
@@ -205,10 +191,10 @@ const smokeFragment = /* glsl */ `
   varying float vLife;
   varying float vSeed;
   uniform float uTime, uStrength;
-  ${NOISE}
+  ${QUICK_NOISE}
   void main() {
     vec2 p = (vUv - 0.5) * 2.0;
-    float cloud = noise(vec3(p * 1.7 + vSeed, uTime * 0.22)) * 0.65 + noise(vec3(p * 4.1 + vSeed, uTime * 0.35)) * 0.35;
+    float cloud = quickNoise(vec3(p * 1.7 + vSeed, uTime * 0.22)) * 0.65 + quickNoise(vec3(p * 4.1 + vSeed, uTime * 0.35)) * 0.35;
     float alpha = smoothstep(1.0, 0.15, length(p) + (0.5 - cloud) * 1.1);
     alpha *= smoothstep(0.0, 0.12, vLife) * pow(1.0 - vLife, 1.6) * 0.3 * uStrength;
     gl_FragColor = vec4(mix(vec3(0.5, 0.47, 0.46), vec3(0.83, 0.84, 0.86), vLife + cloud * 0.3), alpha);
@@ -248,6 +234,7 @@ const smokeGeometry = createPuffs();
 function createMaterials(seed: number) {
   const uniforms = {
     uTime: { value: 0 }, uStrength: { value: 1 }, uSeed: { value: seed }, uSteps: { value: 26 }, uScale: { value: 900 },
+    uNoise: noiseUniform,
   };
   return {
     uniforms,
@@ -304,7 +291,7 @@ export function Smoke({ position, rise, strength }: SmokeProps) {
   const material = useMemo(
     () =>
       new ShaderMaterial({
-        uniforms: { uTime: { value: 0 }, uStrength: { value: 1 }, uRise: { value: rise } },
+        uniforms: { uTime: { value: 0 }, uStrength: { value: 1 }, uRise: { value: rise }, uNoise: noiseUniform },
         vertexShader: smokeVertex, fragmentShader: smokeFragment, transparent: true, depthWrite: false,
       }),
     [rise],

@@ -1,13 +1,18 @@
-import { useMemo } from 'react';
+import { useFrame } from '@react-three/fiber';
+import { useMemo, useRef } from 'react';
 import {
-  BufferAttribute, BufferGeometry, CanvasTexture, MeshLambertMaterial, SRGBColorSpace,
+  Box3, BufferAttribute, BufferGeometry, CanvasTexture, Group, MeshLambertMaterial, SRGBColorSpace, Sphere, Vector3,
 } from 'three';
 import { withSoftLook } from '../game/models/materials.ts';
+import { daylight } from '../game/systems/daylight.ts';
 import { groundMap } from '../game/world/groundMap.ts';
 import { CELL_SIZE, GRID_CELLS, WATER_LEVEL, WORLD_HALF, heights } from '../game/world/terrain.ts';
 
-/** Превращает сетку высот в модель земли. */
-function createGroundGeometry(): BufferGeometry {
+/** Земля разрезана на плитки: то, что за спиной и за туманом, не рисуется. */
+const TILES = 10;
+
+/** Превращает сетку высот в плитки. Вершины у них общие, поэтому швов нет. */
+function createGroundTiles(): BufferGeometry[] {
   const row = GRID_CELLS + 1;
   const positions = new Float32Array(row * row * 3);
   const uvs = new Float32Array(row * row * 2);
@@ -22,13 +27,38 @@ function createGroundGeometry(): BufferGeometry {
       }
     }
   }
-  const geometry = new BufferGeometry();
-  geometry.setAttribute('position', new BufferAttribute(positions, 3));
-  geometry.setAttribute('uv', new BufferAttribute(uvs, 2));
-  geometry.setIndex(triangles);
-  geometry.computeVertexNormals();
-  return geometry;
+  const whole = new BufferGeometry();
+  whole.setAttribute('position', new BufferAttribute(positions, 3));
+  whole.setAttribute('uv', new BufferAttribute(uvs, 2));
+  whole.setIndex(triangles);
+  whole.computeVertexNormals();
+
+  const tiles: BufferGeometry[] = [];
+  const edge = (tile: number): number => Math.round((tile / TILES) * GRID_CELLS);
+  for (let ty = 0; ty < TILES; ty++) {
+    for (let tx = 0; tx < TILES; tx++) {
+      const index: number[] = [];
+      const bounds = new Box3();
+      for (let j = edge(ty); j < edge(ty + 1); j++) {
+        for (let i = edge(tx); i < edge(tx + 1); i++) {
+          const at = (j * GRID_CELLS + i) * 6;
+          for (let c = 0; c < 6; c++) {
+            const k = triangles[at + c]!;
+            index.push(k);
+            bounds.expandByPoint(corner.fromArray(positions, k * 3));
+          }
+        }
+      }
+      const tile = new BufferGeometry();
+      for (const name of ['position', 'normal', 'uv']) tile.setAttribute(name, whole.getAttribute(name));
+      tile.setIndex(new BufferAttribute(Uint32Array.from(index), 1));
+      tile.boundingSphere = bounds.getBoundingSphere(new Sphere());
+      tiles.push(tile);
+    }
+  }
+  return tiles;
 }
+const corner = new Vector3();
 
 function createGroundMaterial(): MeshLambertMaterial {
   const map = new CanvasTexture(groundMap);
@@ -84,11 +114,26 @@ function createGroundMaterial(): MeshLambertMaterial {
 }
 
 export function Terrain() {
-  const geometry = useMemo(createGroundGeometry, []);
+  const tiles = useMemo(createGroundTiles, []);
+  const group = useRef<Group>(null!);
   const material = useMemo(createGroundMaterial, []);
+  useFrame(({ camera }) => {
+    group.current.children.forEach((mesh, i) => {
+      const { center, radius } = tiles[i]!.boundingSphere!;
+      const distance = Math.hypot(center.x - camera.position.x, center.z - camera.position.z) - radius;
+      mesh.visible = distance < daylight.viewDistance + 10;
+    });
+  });
   return (
     <>
-      <mesh geometry={geometry} material={material} receiveShadow />
+      <group ref={group}>
+        {tiles.map((tile, i) => (
+          <mesh
+            key={i} geometry={tile} material={material} receiveShadow matrixAutoUpdate={false}
+            renderOrder={5} dispose={null}
+          />
+        ))}
+      </group>
       {/* Вода видна только в топи: в остальных местах земля выше. */}
       <mesh position={[0, WATER_LEVEL, 190]} rotation-x={-Math.PI / 2}>
         <planeGeometry args={[420, 250]} />

@@ -1,6 +1,6 @@
 import { useFrame } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
-import { BackSide, Color, Group, Mesh, MeshLambertMaterial, ShaderMaterial, Vector3 } from 'three';
+import { BackSide, Color, InstancedMesh, Matrix4, Mesh, MeshLambertMaterial, ShaderMaterial, Vector3 } from 'three';
 import { TAU, randomRange } from '../game/core/math.ts';
 import { daylight } from '../game/systems/daylight.ts';
 
@@ -67,7 +67,7 @@ export function Sky() {
 
   return (
     <>
-      <mesh ref={mesh} material={material} frustumCulled={false} renderOrder={-1} dispose={null}>
+      <mesh ref={mesh} material={material} frustumCulled={false} renderOrder={20} dispose={null}>
         <sphereGeometry args={[560, 24, 14]} />
       </mesh>
       <Clouds />
@@ -75,54 +75,48 @@ export function Sky() {
   );
 }
 
-interface Cloud {
-  position: [number, number, number];
-  puffs: { position: [number, number, number]; size: number }[];
-}
+const CLOUDS = 13;
+const PUFFS = 4;
 
-function createClouds(): Cloud[] {
-  return Array.from({ length: 13 }, (_, i) => {
-    const angle = (i / 13) * TAU;
-    return {
-      position: [
-        Math.cos(angle) * randomRange(170, 380), randomRange(105, 150),
-        Math.sin(angle) * randomRange(170, 380),
-      ],
-      puffs: Array.from({ length: 4 }, (_, k) => ({
-        position: [k * 13 - 20 + randomRange(-4, 4), randomRange(-2, 3), randomRange(-6, 6)],
-        size: randomRange(9, 17),
-      })),
-    };
-  });
-}
-
+/** Облака из мягких шаров. Все рисуются за один вызов: сначала дальние, потом ближние. */
 function Clouds() {
-  const group = useRef<Group>(null!);
-  const clouds = useMemo(createClouds, []);
-  const material = useMemo(
-    () => new MeshLambertMaterial({ fog: false, transparent: true }), [],
+  const mesh = useRef<InstancedMesh>(null!);
+  const puffs = useMemo(
+    () =>
+      Array.from({ length: CLOUDS }, (_, i) => {
+        const angle = (i / CLOUDS) * TAU;
+        const x = Math.cos(angle) * randomRange(170, 380);
+        const y = randomRange(105, 150);
+        const z = Math.sin(angle) * randomRange(170, 380);
+        return Array.from({ length: PUFFS }, (_, k) => ({
+          center: x, dx: k * 13 - 20 + randomRange(-4, 4), y: y + randomRange(-2, 3), z: z + randomRange(-6, 6),
+          size: randomRange(9, 17),
+        }));
+      }).flat(),
+    [],
   );
+  const material = useMemo(() => new MeshLambertMaterial({ fog: false, transparent: true }), []);
 
-  useFrame((_, delta) => {
+  useFrame(({ camera }, delta) => {
     material.emissive.setHex(0x9aa3aa).multiplyScalar(1 - daylight.night * 0.93);
     material.opacity = 0.9 - daylight.night * 0.45;
-    for (const cloud of group.current.children) {
-      cloud.position.x += Math.min(delta, 0.05) * 1.1;
-      if (cloud.position.x > 420) cloud.position.x = -420;
+    for (const puff of puffs) {
+      puff.center += Math.min(delta, 0.05) * 1.1;
+      if (puff.center > 420) puff.center = -420;
     }
+    const away = (puff: (typeof puffs)[number]): number =>
+      (puff.center - camera.position.x) ** 2 + (puff.z - camera.position.z) ** 2;
+    puffs.sort((a, b) => away(b) - away(a));
+    puffs.forEach(({ center, dx, y, z, size }, i) => {
+      mesh.current.setMatrixAt(i, matrix.makeScale(size, size * 0.42, size).setPosition(center + dx, y, z));
+    });
+    mesh.current.instanceMatrix.needsUpdate = true;
   });
 
   return (
-    <group ref={group}>
-      {clouds.map((cloud, i) => (
-        <group key={i} position={cloud.position}>
-          {cloud.puffs.map((puff, k) => (
-            <mesh key={k} position={puff.position} scale={[1, 0.42, 1]} material={material}>
-              <sphereGeometry args={[puff.size, 28, 20]} />
-            </mesh>
-          ))}
-        </group>
-      ))}
-    </group>
+    <instancedMesh ref={mesh} args={[undefined, material, CLOUDS * PUFFS]} frustumCulled={false}>
+      <sphereGeometry args={[1, 24, 16]} />
+    </instancedMesh>
   );
 }
+const matrix = new Matrix4();

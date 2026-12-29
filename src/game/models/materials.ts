@@ -1,5 +1,11 @@
 import * as THREE from 'three';
 import { leafTexture } from './leafAtlas.ts';
+import { QUICK_NOISE, noiseUniform } from './noiseTexture.ts';
+
+// Фонарь и костёр почти всегда далеко или погашены. Не считаем их свет там, куда он не достаёт.
+THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin.replace(
+  /(getPointLightInfo|getSpotLightInfo)([\s\S]*?)\t\tRE_Direct\(/g, '$1$2\t\tif ( directLight.visible ) RE_Direct(',
+);
 
 /** Общие материалы. Их нельзя уничтожать: ими пользуется весь мир. */
 
@@ -28,7 +34,6 @@ interface LookOptions {
   surface?: 'smooth' | 'bark' | 'stone' | 'leaf';
 }
 
-/** Добавляет к обычному материалу Three.js свечение, контур и ветер. */
 /** Плавный трёхмерный шум. Из него сделаны трещины коры, камень и пятна мха. */
 const NOISE = /* glsl */ `
   float hash31(vec3 p) {
@@ -51,9 +56,15 @@ const NOISE = /* glsl */ `
 const RELIEF = {
   bark: /* glsl */ `
     float rough = step(0.5, vBark);
-    vec3 grain = vLocal * vec3(9.0, 1.7, 9.0);
-    float ridges = 1.0 - abs(noise3(grain + noise3(vLocal * 2.3) * 1.6) * 2.0 - 1.0);
-    float fine = noise3(vLocal * vec3(34.0, 9.0, 34.0));
+    float ridges = 0.55;
+    float fine = 0.5;
+    // Дальше 40 м трещины мельче пикселя: берём средний цвет и не считаем шум.
+    float detail = 1.0 - smoothstep(28.0, 40.0, length(vViewPosition));
+    if (detail * rough > 0.0) {
+      vec3 grain = vLocal * vec3(9.0, 1.7, 9.0);
+      ridges = mix(ridges, 1.0 - abs(noise3(grain + quickNoise(vLocal * 2.3) * 1.6) * 2.0 - 1.0), detail);
+      fine = mix(fine, noise3(vLocal * vec3(34.0, 9.0, 34.0)), detail);
+    }
     float relief = (ridges * 0.75 + fine * 0.25) * rough;
     float cracks = mix(1.0, 0.66 + 0.42 * smoothstep(0.15, 0.8, ridges * 0.8 + fine * 0.3), rough);
     float mossAmount = max(0.0, vBark - 1.0) * rough;
@@ -69,7 +80,7 @@ const RELIEF = {
 
 const MOSS = /* glsl */ `
     // Мох любит верх, низ у земли и северную сторону.
-    float patches = noise3(vWorld * 1.7) * 0.6 + noise3(vWorld * 6.5) * 0.4;
+    float patches = quickNoise(vWorld * 1.7) * 0.6 + quickNoise(vWorld * 6.5) * 0.4;
     float shade = max(0.0, vWorldNormal.y) * 0.75 + max(0.0, -vWorldNormal.z) * 0.22
       + 0.45 * (1.0 - smoothstep(0.0, 1.3, vLocal.y)) * mossAmount;
     float moss = smoothstep(0.42, 0.62, shade * 0.62 + patches * 0.62 - 0.12) * mossAmount;
@@ -97,7 +108,7 @@ export function withSoftLook<T extends THREE.Material>(material: T, options: Loo
   const needsWorld = relief !== null || isLeaf;
 
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, softLook, { uTime: windUniform });
+    Object.assign(shader.uniforms, softLook, { uTime: windUniform, uNoise: noiseUniform });
     const varyings = needsWorld ? 'varying vec3 vWorld, vLocal, vWorldNormal; varying float vBark;' : '';
     shader.fragmentShader = shader.fragmentShader
       .replace(
@@ -106,7 +117,7 @@ export function withSoftLook<T extends THREE.Material>(material: T, options: Loo
         uniform float uGlow, uRim;
         uniform vec3 uRimColor, uSunDirection, uSunColor;
         ${varyings}
-        ${relief ? NOISE : ''}`,
+        ${relief ? NOISE + QUICK_NOISE : ''}`,
       )
       .replace(
         '#include <color_fragment>',

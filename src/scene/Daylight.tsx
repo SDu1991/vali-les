@@ -1,6 +1,6 @@
 import { useFrame } from '@react-three/fiber';
-import { useMemo, useRef } from 'react';
-import { DirectionalLight, Fog, HemisphereLight, Object3D, PointLight, SpotLight } from 'three';
+import { useEffect, useMemo, useRef } from 'react';
+import { DirectionalLight, Fog, HemisphereLight, Object3D, PointLight, SpotLight, Vector3 } from 'three';
 import { clock } from '../game/core/clock.ts';
 import { approach } from '../game/core/math.ts';
 import { softLook } from '../game/models/materials.ts';
@@ -10,12 +10,16 @@ import { player } from '../game/systems/player.ts';
 import { quad } from '../game/systems/quad.ts';
 import { session } from '../game/systems/session.ts';
 import { useGameStore } from '../store/gameStore.ts';
+import { requestShadows, updateShadowSchedule } from './shadowPass.ts';
 
 /** Тени рисуются только в квадрате 84 × 84 м вокруг игрока. */
 const SHADOW_HALF = 42;
 const SHADOW_MAP = 2048;
 /** Сдвигаем карту теней ровно на её пиксель, иначе края теней дрожат. */
 const TEXEL = (SHADOW_HALF * 2) / SHADOW_MAP;
+
+/** Через сколько метров пути карта теней переезжает за игроком. */
+const SHADOW_STEP = 4;
 
 /** Солнце, рассеянный свет, фонарь, свет костра и туман. */
 export function Daylight() {
@@ -27,13 +31,23 @@ export function Daylight() {
   const fog = useRef<Fog>(null!);
   const sunTarget = useMemo(() => new Object3D(), []);
   const lampTarget = useMemo(() => new Object3D(), []);
+  const shadowSun = useMemo(() => new Vector3(), []);
+  useEffect(requestShadows, [quality]);
 
   useFrame(({ camera }, delta) => {
     const { night, sunDirection, viewDistance } = daylight;
-    const x = Math.round(player.x / TEXEL) * TEXEL;
-    const z = Math.round(player.z / TEXEL) * TEXEL;
-    sunTarget.position.set(x, player.y, z);
-    sun.current.position.copy(sunTarget.position).addScaledVector(sunDirection, 120);
+    // Карту теней двигаем шагами: пока солнце и игрок почти на месте, старая карта ещё верна.
+    const { position } = sunTarget;
+    if (
+      Math.hypot(player.x - position.x, player.z - position.z) > SHADOW_STEP ||
+      Math.abs(player.y - position.y) > 3 || shadowSun.angleTo(sunDirection) > 0.006
+    ) {
+      position.set(Math.round(player.x / TEXEL) * TEXEL, player.y, Math.round(player.z / TEXEL) * TEXEL);
+      shadowSun.copy(sunDirection);
+      requestShadows();
+    }
+    updateShadowSchedule();
+    sun.current.position.copy(position).addScaledVector(shadowSun, 120);
     sun.current.color.copy(daylight.sun);
     sun.current.intensity = daylight.sunPower;
     ambient.current.intensity = daylight.ambient;

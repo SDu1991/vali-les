@@ -1,4 +1,4 @@
-import { Matrix4, Quaternion, Vector3, type InstancedMesh } from 'three';
+import { Matrix4, Quaternion, Vector3 } from 'three';
 import { SP, SPECIES } from '../../data/species.ts';
 import { ZONE, ZONES } from '../../data/zones.ts';
 import { noise, seededRandom, smoothstep } from '../core/math.ts';
@@ -20,21 +20,8 @@ export interface Tree {
   height: number;
   rotation: number;
   state: TreeState;
-  chunk: ForestChunk | null;
-  /** Номер копии внутри InstancedMesh своего участка. */
-  instance: number;
-}
-
-/** Сторона участка леса, м. */
-const CHUNK_SIZE = 40;
-
-/** Участок леса с деревьями одной породы. Рисуется за один вызов видеокарты. */
-export interface ForestChunk {
-  key: string;
-  species: number;
-  trees: Tree[];
-  /** Сетки ствола и листвы. Заполняет компонент scene/Forest.tsx. */
-  meshes: InstancedMesh[];
+  /** Насколько крона выступает в сторону, м. */
+  reach: number;
 }
 
 export const trees: Tree[] = [];
@@ -65,8 +52,7 @@ function plant(random: () => number, species: number, x: number, z: number, scal
     height: SPECIES[species]!.height * scale,
     rotation: random() * Math.PI * 2,
     state: 'standing',
-    chunk: null,
-    instance: 0,
+    reach: SPECIES[species]!.crownWidth * 1.3 * scale,
   };
   trees.push(tree);
   const key = cellKey(cell(x), cell(z));
@@ -125,50 +111,34 @@ function plantForest(): Tree {
 
 export const grandpaTree = plantForest();
 
-function splitIntoChunks(): ForestChunk[] {
-  const map = new Map<string, ForestChunk>();
-  for (const tree of trees) {
-    const column = Math.floor((tree.x + 320) / CHUNK_SIZE);
-    const row = Math.floor((tree.z + 320) / CHUNK_SIZE);
-    const key = `${column}_${row}_${tree.species}`;
-    let chunk = map.get(key);
-    if (!chunk) {
-      chunk = { key, species: tree.species, trees: [], meshes: [] };
-      map.set(key, chunk);
-    }
-    tree.chunk = chunk;
-    tree.instance = chunk.trees.length;
-    chunk.trees.push(tree);
-  }
-  return [...map.values()];
+/** Растёт, когда дерево срубили или оно выросло: по нему сцена понимает, что списки устарели. */
+export const forest = { version: 0 };
+
+/** Положение, поворот и размер каждого дерева, подряд по 16 чисел. */
+export const treeMatrices = createMatrices();
+
+function createMatrices(): Float32Array {
+  const array = new Float32Array(trees.length * 16);
+  const matrix = new Matrix4();
+  const position = new Vector3();
+  const rotation = new Quaternion();
+  const size = new Vector3();
+  const vertical = new Vector3(0, 1, 0);
+  trees.forEach((tree, i) => {
+    position.set(tree.x, tree.y, tree.z);
+    rotation.setFromAxisAngle(vertical, tree.rotation);
+    matrix.compose(position, rotation, size.setScalar(tree.scale)).toArray(array, i * 16);
+  });
+  return array;
 }
 
-export const forestChunks = splitIntoChunks();
-
-const HIDDEN = new Matrix4().makeScale(0, 0, 0);
-const VERTICAL = new Vector3(0, 1, 0);
-
-/** Показывает целое дерево в общей сетке участка или прячет его, если его уже рубят. */
-export function syncTreeInstance(tree: Tree): void {
-  const meshes = tree.chunk?.meshes ?? [];
-  const matrix = tree.state === 'standing'
-    ? new Matrix4().compose(
-        new Vector3(tree.x, tree.y, tree.z),
-        new Quaternion().setFromAxisAngle(VERTICAL, tree.rotation),
-        new Vector3(tree.scale, tree.scale, tree.scale),
-      )
-    : HIDDEN;
-  for (const mesh of meshes) {
-    mesh.setMatrixAt(tree.instance, matrix);
-    mesh.instanceMatrix.needsUpdate = true;
-  }
+/** Сообщает сцене, что дерево начали рубить, срубили или оно выросло снова. */
+export function touchForest(): void {
+  forest.version++;
 }
 
 /** Возвращает на место все срубленные деревья. */
 export function regrowForest(): void {
-  for (const tree of trees) {
-    if (tree.state === 'standing') continue;
-    tree.state = 'standing';
-    syncTreeInstance(tree);
-  }
+  for (const tree of trees) tree.state = 'standing';
+  touchForest();
 }

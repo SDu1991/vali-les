@@ -23,7 +23,9 @@ export function Yard() {
 
   return (
     <group dispose={null}>
-      <mesh geometry={yard} material={solidMaterial} castShadow receiveShadow />
+      {yard.map((geometry, i) => (
+        <mesh key={i} geometry={geometry} material={solidMaterial} castShadow receiveShadow matrixAutoUpdate={false} />
+      ))}
       {/* Топор, воткнутый в колоду. */}
       <mesh
         geometry={oldAxe} material={solidMaterial} castShadow

@@ -81,9 +81,8 @@ function buildSawmill(b: ModelBuilder): void {
   b.ball(1.5, [x + 5.6, 0, z - 1.2], 0xf8e3b5, [1, 0.62, 1]);
 }
 
-function buildSmallThings(b: ModelBuilder): void {
-  // Точило.
-  let { x, z } = YARD.grindstone;
+function buildGrindstone(b: ModelBuilder): void {
+  const { x, z } = YARD.grindstone;
   for (const dx of [-0.5, 0.5]) {
     b.box([0.12, 1.1, 0.12], [x + dx, 0.5, z - 0.3], WOOD_DARK, [0.3, 0, 0]);
     b.box([0.12, 1.1, 0.12], [x + dx, 0.5, z + 0.3], WOOD_DARK, [-0.3, 0, 0]);
@@ -92,17 +91,20 @@ function buildSmallThings(b: ModelBuilder): void {
   b.cylinder(0.05, 1.4, [x, 1.02, z], 0x8a8d93, [0, 0, HALF_PI], 16);
   b.box([0.05, 0.4, 0.05], [x + 0.7, 1.2, z], 0x8a8d93);
   for (const dx of [-0.85, 0.85]) b.box([0.09, 2.1, 0.09], [x + dx, 1.05, z], WOOD_DARK);
+}
 
-  // Бензоколонка.
-  ({ x, z } = YARD.fuel);
+function buildFuel(b: ModelBuilder): void {
+  const { x, z } = YARD.fuel;
   b.box([0.9, 1.7, 0.7], [x, 0.85, z], 0xf08a7a);
   b.box([0.7, 0.45, 0.05], [x, 1.35, z + 0.36], PAPER);
   b.cylinder(0.42, 1.1, [x + 1.4, 0.55, z - 0.2], 0x86c490);
   b.cylinder(0.42, 1.1, [x + 1.5, 0.55, z + 0.8], 0x86afdb);
   b.cylinder(0.05, 1, [x - 0.52, 0.8, z + 0.2], 0x666a72, [0.2, 0, 0]);
+}
 
-  // Изба лесоруба.
-  ({ x, z } = YARD.cabin);
+/** Изба лесоруба. */
+function buildCabin(b: ModelBuilder): void {
+  const { x, z } = YARD.cabin;
   logWall(b, x, z - 2.4, 5.6, 2.6);
   logWall(b, x, z + 2.4, 5.6, 2.6);
   logWall(b, x - 2.7, z, 4.8, 2.6, true);
@@ -113,9 +115,11 @@ function buildSmallThings(b: ModelBuilder): void {
     b.box([6.6, 0.18, 3.6], [x, 3.35, z + side * 1.5], 0x94c892, [side * 0.55, 0, 0]);
   }
   b.box([0.7, 1.4, 0.7], [x - 1.4, 4.3, z - 0.7], 0xcc9685);
+}
 
-  // Доска заказов.
-  ({ x, z } = YARD.orders);
+/** Доска заказов. */
+function buildOrders(b: ModelBuilder): void {
+  const { x, z } = YARD.orders;
   for (const dx of [-1.25, 1.25]) b.box([0.14, 2.2, 0.14], [x + dx, 1.1, z], WOOD_DARK);
   b.box([2.7, 1.5, 0.1], [x, 1.55, z], WOOD);
   for (let i = 0; i < 6; i++) {
@@ -151,7 +155,10 @@ function buildSeats(b: ModelBuilder): void {
   b.cylinder([0.45, 0.5], 0.6, [-5, 0.3, -3.2], WOOD_DARK, undefined, 28);
 }
 
-function buildFenceAndPosts(b: ModelBuilder): void {
+/** Забор четырьмя кусками по сторонам света и столбы указателей. */
+function buildFenceAndPosts(): THREE.BufferGeometry[] {
+  const quarters = Array.from({ length: 4 }, () => new ModelBuilder());
+  const at = (x: number, z: number): ModelBuilder => quarters[(x > 0 ? 1 : 0) + (z > 0 ? 2 : 0)]!;
   const radius = 24.5;
   for (let i = 0; i < 26; i++) {
     const a = (i / 26) * TAU;
@@ -160,23 +167,25 @@ function buildFenceAndPosts(b: ModelBuilder): void {
     const southGate = a > 0.95 && a < 2.1;
     if (southGate || distanceToPath(x, z) < 4) continue;
     const y = groundHeight(x, z);
+    const b = at(x, z);
     b.box([0.17, 1.2, 0.17], [x, y + 0.5, z], WOOD_DARK);
     b.box([4.6, 0.12, 0.08], [x, y + 0.75, z], WOOD, [0, -a + HALF_PI, 0]);
   }
   for (const post of signPosts) {
-    b.box([0.16, 2.5, 0.16], [post.x, post.y + 1.2, post.z], WOOD_DARK);
+    at(post.x, post.z).box([0.16, 2.5, 0.16], [post.x, post.y + 1.2, post.z], WOOD_DARK);
   }
+  return quarters.map((builder) => builder.build());
 }
 
-export function makeYard(): THREE.BufferGeometry {
-  const builder = new ModelBuilder();
-  buildShop(builder);
-  buildSawmill(builder);
-  buildSmallThings(builder);
-  buildCampfire(builder);
-  buildSeats(builder);
-  buildFenceAndPosts(builder);
-  return builder.build();
+/** Двор из отдельных построек: те, что за спиной, видеокарта не рисует. */
+export function makeYard(): THREE.BufferGeometry[] {
+  const parts = [buildShop, buildSawmill, buildGrindstone, buildFuel, buildCabin, buildOrders, buildCampfire, buildSeats];
+  const single = (build: (b: ModelBuilder) => void): THREE.BufferGeometry => {
+    const builder = new ModelBuilder();
+    build(builder);
+    return builder.build();
+  };
+  return [...parts.map(single), ...buildFenceAndPosts()];
 }
 
 /** Костёр, который можно развести в лесу. */

@@ -17,7 +17,8 @@ const toPixel = (meters: number): number => (meters + WORLD_HALF) * SCALE;
 
 /** Где подписать каждый лес, в метрах. Порядок как в ZONES. */
 const LABELS: [x: number, z: number][] = [
-  [0, 46], [190, 14], [20, 205], [-195, 20], [0, -205], [158, -158], [-160, -172],
+  [0, 62], [196, 2], [20, 200], [-200, 2], [0, -222], [172, -136], [-172, -136],
+  [96, -440], [396, 78], [64, 440], [-392, 78],
 ];
 
 function drawMap(context: CanvasRenderingContext2D): void {
@@ -45,13 +46,13 @@ function drawMap(context: CanvasRenderingContext2D): void {
   ZONES.forEach((zone, i) => {
     const [x, z] = LABELS[i]!;
     const seen = save.seenZones[i];
-    label(seen ? zone.name : 'Неизвестный лес', toPixel(x), toPixel(z), title(40), seen ? '#fff' : '#c9d2cb');
+    label(seen ? zone.name : 'Неизвестный лес', toPixel(x), toPixel(z), title(32), seen ? '#fff' : '#c9d2cb');
     if (!seen) return;
     const names = zone.mix
       .filter(([, share]) => share > 0.08)
       .map(([species]) => SPECIES[species]!.name)
       .join(', ');
-    label(names, toPixel(x), toPixel(z) + 36, '28px "Rubik Variable", sans-serif');
+    label(names, toPixel(x), toPixel(z) + 28, '22px "Rubik Variable", sans-serif');
   });
 
   const dot = (x: number, z: number, color: string, radius: number): void => {

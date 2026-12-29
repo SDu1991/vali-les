@@ -54,3 +54,21 @@ export function noise(x: number, y: number): number {
     v,
   );
 }
+
+/**
+ * Градиентный шум Перлина, примерно −1…1. В отличие от noise у него нет «квадратиков» по осям,
+ * поэтому из него получаются естественные горные хребты.
+ */
+export function perlin(x: number, y: number): number {
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  const fx = x - ix;
+  const fy = y - iy;
+  const corner = (cx: number, cy: number): number => {
+    const angle = hash2(ix + cx + 5000, iy + cy + 7000) * TAU;
+    return Math.cos(angle) * (fx - cx) + Math.sin(angle) * (fy - cy);
+  };
+  const u = fx * fx * fx * (fx * (fx * 6 - 15) + 10);
+  const v = fy * fy * fy * (fy * (fy * 6 - 15) + 10);
+  return lerp(lerp(corner(0, 0), corner(1, 0), u), lerp(corner(0, 1), corner(1, 1), u), v) * 1.5;
+}

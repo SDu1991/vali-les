@@ -3,9 +3,9 @@ import { useEffect, useMemo, useRef } from 'react';
 import { Group, Mesh, type BufferGeometry, type Material } from 'three';
 import { SPECIES } from '../data/species.ts';
 import { clock } from '../game/core/clock.ts';
-import { makeForestProps } from '../game/models/forestProps.ts';
+import { makeForestProps, type PropsChunk } from '../game/models/forestProps.ts';
 import { getImpostors, type Impostors } from '../game/models/impostors.ts';
-import { barkMaterial, leafMaterial, stoneMaterial, swayBarkMaterial, windUniform } from '../game/models/materials.ts';
+import { barkMaterial, leafMaterial, swayBarkMaterial, windUniform } from '../game/models/materials.ts';
 import { TREE_MODELS, type TreeShape } from '../game/models/treeModels.ts';
 import { daylight } from '../game/systems/daylight.ts';
 import { player } from '../game/systems/player.ts';
@@ -61,8 +61,7 @@ export function Forest() {
           <primitive key={mesh.uuid} object={mesh} dispose={null} />
         ))}
       </group>
-      {props.stones.map((geometry, i) => <Props key={i} geometry={geometry} material={stoneMaterial} />)}
-      {props.wood.map((geometry, i) => <Props key={i} geometry={geometry} material={barkMaterial} />)}
+      {props.map((chunk, i) => <Props key={i} chunk={chunk} />)}
     </>
   );
 }
@@ -134,23 +133,29 @@ function fillShadows(lists: InstanceList[]): void {
   lists.forEach((list) => list.flush());
 }
 
-/** Кусок леса с валунами или поваленными стволами. Вдали не рисуется, тень бросает только рядом. */
-function Props({ geometry, material }: { geometry: BufferGeometry; material: Material }) {
+const PROPS_DISTANCE = 70;
+/** Строим не больше одного куска за кадр, чтобы игра не дёргалась. */
+let builtAt = -1;
+
+/** Кусок леса с поваленными стволами и пнями. Вдали не рисуется, тень бросает только рядом. */
+function Props({ chunk }: { chunk: PropsChunk }) {
   const ref = useRef<Mesh>(null!);
+  const ready = useRef(false);
   const stamp = useRef(-1);
-  useFrame(() => {
-    if (stamp.current === view.stamp) return;
+  useFrame(({ clock: time }) => {
+    if (stamp.current === view.stamp && ready.current) return;
     stamp.current = view.stamp;
-    const { center, radius } = geometry.boundingSphere!;
-    const distance = Math.hypot(view.x - center.x, view.z - center.z) - radius;
+    const distance = Math.hypot(view.x - chunk.x, view.z - chunk.z) - CHUNK_REACH;
+    if (!ready.current) {
+      if (distance > PROPS_DISTANCE + 45 || builtAt === time.elapsedTime) return;
+      builtAt = time.elapsedTime;
+      ref.current.geometry = chunk.build();
+      ready.current = true;
+    }
     ref.current.visible = distance < PROPS_DISTANCE;
     ref.current.castShadow = distance < 20;
   });
-  return (
-    <mesh
-      ref={ref} geometry={geometry} material={material} receiveShadow
-      matrixAutoUpdate={false} dispose={null}
-    />
-  );
+  return <mesh ref={ref} material={barkMaterial} visible={false} receiveShadow matrixAutoUpdate={false} dispose={null} />;
 }
-const PROPS_DISTANCE = 70;
+/** Половина диагонали куска, м. */
+const CHUNK_REACH = 57;

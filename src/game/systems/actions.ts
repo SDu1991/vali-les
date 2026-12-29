@@ -3,7 +3,7 @@ import { showToast } from '../../store/gameStore.ts';
 import { WHEELBARROW_CAPACITY } from '../../data/gear.ts';
 import { cargoCount, cargoWeight } from '../../store/save.ts';
 import { sounds } from '../core/audio.ts';
-import { WATER_LEVEL, groundHeight } from '../world/terrain.ts';
+import { waterDepth } from '../world/terrain.ts';
 import { nearestForage } from '../world/undergrowth.ts';
 import { YARD } from '../world/yard.ts';
 import { daylight } from './daylight.ts';
@@ -142,7 +142,7 @@ function wildActions(actions: Action[]): void {
     if (toWell < 2.7 && (vitals.water < 95 || flask.sips < flaskSize() || flask.dirty)) {
       actions.push({ label: 'Напиться и набрать воды', distance: toWell, run: drinkFromWell });
     }
-    if (groundHeight(player.x, player.z) < WATER_LEVEL + 0.06 && flask.sips < flaskSize()) {
+    if (waterDepth(player.x, player.z) > -0.06 && flask.sips < flaskSize()) {
       actions.push({ label: 'Набрать воды во флягу', distance: 2.4, run: () => fillFlask(false) });
     }
   }

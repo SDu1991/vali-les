@@ -248,6 +248,7 @@ const TWIGS = ['twig_snap-1', 'twig_snap-2'];
 const LEAVES = ['leaves-1', 'leaves-3', 'leaves-4', 'leaves-5'];
 const GRASS = [0, 1, 2, 3, 4].map((i) => `footstep_grass_00${i}`);
 const SNOW = [0, 1, 2, 3].map((i) => `footstep_snow_00${i}`);
+const STONE = [0, 1, 2, 3].map((i) => `footstep_concrete_00${i}`);
 const FLOOR = [0, 1, 2].map((i) => `footstep_wood_00${i}`);
 
 /** Голос каждого зверя. */
@@ -309,10 +310,11 @@ export const sounds = {
   },
   find: () => [784, 988, 1175, 1568].forEach((from, i) =>
     tone({ from, duration: 0.45, volume: 0.09, delay: i * 0.09, wet: 0.4 })),
-  step(kind: 'ground' | 'snow' | 'water' | 'wood', speed = 1) {
+  step(kind: 'ground' | 'snow' | 'water' | 'wood' | 'stone', speed = 1) {
     const volume = 0.35 + speed * 0.25;
     if (kind === 'water') playSample(['splash-5', 'swim-1'], { volume: volume * 0.7, vary: 0.2 });
     else if (kind === 'snow') playSample(SNOW, { volume, vary: 0.12, wet: 0.05 });
+    else if (kind === 'stone') playSample(STONE, { volume: volume * 0.9, rate: 0.95, wet: 0.12 });
     else if (kind === 'wood') playSample(FLOOR, { volume, rate: 0.85, wet: 0.1 });
     else {
       playSample(GRASS, { volume: volume * 1.7, vary: 0.14, wet: 0.05 });

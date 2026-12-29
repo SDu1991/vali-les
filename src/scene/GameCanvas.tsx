@@ -2,6 +2,7 @@ import { Canvas } from '@react-three/fiber';
 import { NeutralToneMapping, PCFShadowMap } from 'three';
 import { AdaptiveQuality, BEST_DPR } from './AdaptiveQuality.tsx';
 import { Animals } from './Animals.tsx';
+import { Boulders } from './Boulders.tsx';
 import { CameraRig } from './CameraRig.tsx';
 import { Daylight } from './Daylight.tsx';
 import { FelledTrees } from './FelledTrees.tsx';
@@ -19,6 +20,7 @@ import { SunShafts } from './SunShafts.tsx';
 import { Terrain } from './Terrain.tsx';
 import { Undergrowth } from './Undergrowth.tsx';
 import { Warmup } from './Warmup.tsx';
+import { Water } from './Water.tsx';
 import { Weather } from './Weather.tsx';
 import { Wheelbarrow } from './Wheelbarrow.tsx';
 import { Yard } from './Yard.tsx';
@@ -45,6 +47,8 @@ export function GameCanvas() {
       <Daylight />
       <Sky />
       <Terrain />
+      <Water />
+      <Boulders />
       <Grass />
       <Undergrowth />
       <Forest />

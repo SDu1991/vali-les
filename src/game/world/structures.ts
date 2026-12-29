@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { TAU, clamp } from '../core/math.ts';
 import { ModelBuilder, type Paint } from '../models/ModelBuilder.ts';
-import { PATHS, distanceToPath, groundHeight } from './terrain.ts';
+import { distanceToPath, groundHeight } from './terrain.ts';
 import { YARD, signPosts, SIGNS } from './yard.ts';
 
 /**
@@ -438,7 +438,7 @@ SIGNS.forEach((sign, i) => {
     const paint = new THREE.Color(sign.background ?? '#fffaf0').multiplyScalar(0.82);
     signParts.push(b.box([sign.width * 0.985, sign.height * 0.94, 0.06], back, paint, [0, yaw, 0], { name: 'Вывеска', health: 1 }));
   };
-  const road = i - (SIGNS.length - PATHS.length);
+  const road = i - (SIGNS.length - signPosts.length);
   if (road >= 0) {
     const post = signPosts[road]!;
     build('Указатель', (b) => {
@@ -455,7 +455,7 @@ SIGNS.forEach((sign, i) => {
   }
 });
 // У вывесок двора опора в другой постройке: связываем их после того, как всё собрано.
-for (const sign of signParts.slice(0, SIGNS.length - PATHS.length)) {
+for (const sign of signParts.slice(0, SIGNS.length - signPosts.length)) {
   const around = worldBounds(sign).expandByScalar(0.3);
   const support = parts.filter((p) => p !== sign && p.matter !== 'glass' && around.intersectsBox(worldBounds(p)));
   sign.grounded = support.length === 0;

@@ -51,9 +51,30 @@ export const ZONES: Zone[] = [
     viewDistance: 150, fogColor: 0xefd2a0, fogTint: 0.15,
     mix: [[SP.oak, 0.7], [SP.maple, 0.3]], density: 0.55,
   },
+  {
+    name: 'Каменный пояс', groundColor: 0xa9b38c, grassColor: 0xa9bd8c,
+    viewDistance: 235, fogColor: 0xdde8f2, fogTint: 0.2,
+    mix: [[SP.spruce, 0.5], [SP.cedar, 0.28], [SP.larch, 0.22]], density: 0.3,
+  },
+  {
+    name: 'Скалистая пустошь', groundColor: 0xd2b48a, grassColor: 0xc9b97c,
+    viewDistance: 225, fogColor: 0xf0dfc4, fogTint: 0.15,
+    mix: [[SP.pine, 0.7], [SP.larch, 0.18], [SP.birch, 0.12]], density: 0.15,
+  },
+  {
+    name: 'Озёрный край', groundColor: 0x9ec586, grassColor: 0x9dc97e,
+    viewDistance: 215, fogColor: 0xd6ebf0, fogTint: 0.12,
+    mix: [[SP.birch, 0.42], [SP.alder, 0.28], [SP.aspen, 0.2], [SP.maple, 0.1]], density: 0.34,
+  },
+  {
+    name: 'Дремучая чаща', groundColor: 0x87a070, grassColor: 0x8cab70,
+    viewDistance: 130, fogColor: 0xb7c9b4, fogTint: 0.35,
+    mix: [[SP.spruce, 0.42], [SP.oak, 0.24], [SP.ash, 0.2], [SP.cedar, 0.14]], density: 0.74,
+  },
 ];
 
 /** Номера лесов в массиве ZONES. */
 export const ZONE = {
   meadow: 0, pines: 1, swamp: 2, oaks: 3, north: 4, giants: 5, grandpa: 6,
+  mountains: 7, rocks: 8, lakes: 9, thicket: 10,
 } as const;

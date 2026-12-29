@@ -1,9 +1,10 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { SP, SPECIES } from '../../data/species.ts';
+import { isNearPlace } from '../../data/places.ts';
 import { ZONE, ZONES } from '../../data/zones.ts';
 import { noise, seededRandom, smoothstep } from '../core/math.ts';
 import {
-  GRANDPA_POSITION, PLAY_RADIUS, WATER_LEVEL, distanceToPath, groundHeight, zoneAt,
+  GRANDPA_POSITION, PLAY_RADIUS, WORLD_HALF, distanceToPath, groundHeight, slopeAt, waterDepth, zoneAt,
 } from './terrain.ts';
 
 /** standing: целое; cutting: уже подрублено; down: упало, стоит только пень. */
@@ -29,7 +30,7 @@ export const trees: Tree[] = [];
 /** Карта разбита на клетки по 8 м, чтобы быстро находить деревья рядом. */
 const GRID = 8;
 const grid = new Map<number, Tree[]>();
-const cell = (v: number): number => Math.floor((v + 400) / GRID);
+const cell = (v: number): number => Math.floor((v + WORLD_HALF + 20) / GRID);
 const cellKey = (i: number, j: number): number => i * 1000 + j;
 
 /** Вызывает visit для каждого дерева в клетках рядом с точкой (с небольшим запасом). */
@@ -92,7 +93,10 @@ function plantForest(): Tree {
       if (densityRoll > density) continue;
       if (distanceToPath(x, z) < 2.9) continue;
       if (Math.hypot(x - GRANDPA_POSITION.x, z - GRANDPA_POSITION.z) < 19) continue;
-      if (groundHeight(x, z) < WATER_LEVEL - 0.7) continue;
+      if (waterDepth(x, z) > (zone === ZONE.swamp ? 0.7 : 0.05) || isNearPlace(x, z, 2.5)) continue;
+      // Высоко в горах лес редеет и кончается, а на обрывах не растёт вовсе.
+      const height = groundHeight(x, z);
+      if (height > 24 + densityRoll * 60 || slopeAt(x, z) > 0.95) continue;
 
       const species = chooseSpecies(zone, speciesRoll);
       const scale = 0.84 + random() * 0.36;

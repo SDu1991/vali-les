@@ -6,10 +6,10 @@ import {
 import { withSoftLook } from '../game/models/materials.ts';
 import { daylight } from '../game/systems/daylight.ts';
 import { groundMap } from '../game/world/groundMap.ts';
-import { CELL_SIZE, GRID_CELLS, WATER_LEVEL, WORLD_HALF, heights } from '../game/world/terrain.ts';
+import { CELL_SIZE, GRID_CELLS, WORLD_HALF, heights } from '../game/world/terrain.ts';
 
 /** Земля разрезана на плитки: то, что за спиной и за туманом, не рисуется. */
-const TILES = 10;
+const TILES = 18;
 
 /** Превращает сетку высот в плитки. Вершины у них общие, поэтому швов нет. */
 function createGroundTiles(): BufferGeometry[] {
@@ -52,6 +52,7 @@ function createGroundTiles(): BufferGeometry[] {
       const tile = new BufferGeometry();
       for (const name of ['position', 'normal', 'uv']) tile.setAttribute(name, whole.getAttribute(name));
       tile.setIndex(new BufferAttribute(Uint32Array.from(index), 1));
+      tile.userData.top = bounds.max.y;
       tile.boundingSphere = bounds.getBoundingSphere(new Sphere());
       tiles.push(tile);
     }
@@ -70,13 +71,16 @@ function createGroundMaterial(): MeshLambertMaterial {
   material.onBeforeCompile = (shader, renderer) => {
     softLook.call(material, shader, renderer);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vGround;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGround = position;');
+      .replace('#include <common>', '#include <common>\nvarying vec3 vGround;\nvarying float vUp;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGround = position;\nvUp = normal.y;')
+      // Вершины гор видны сквозь дымку издалека.
+      .replace('#include <fog_vertex>', '#include <fog_vertex>\nvFogDepth *= 1.0 - 0.5 * smoothstep(16.0, 60.0, position.y);');
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
         `#include <common>
         varying vec3 vGround;
+        varying float vUp;
         float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float softNoise(vec2 p) {
           vec2 i = floor(p);
@@ -95,7 +99,22 @@ function createGroundMaterial(): MeshLambertMaterial {
         float soil = smoothstep(0.5, 0.78, patches + (litter - 0.5) * 0.35);
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.84, 0.74, 0.62), soil * 0.55);
         diffuseColor.rgb *= 0.88 + litter * 0.2;
-        float relief = litter * 0.05 + patches * 0.05;`,
+        float relief = litter * 0.05 + patches * 0.05;
+        // На крутом склоне земля не держится: там голый камень слоями.
+        float rock = smoothstep(0.83, 0.68, vUp + (patches - 0.5) * 0.14);
+        if (rock > 0.0) {
+          float layers = softNoise(vec2(vGround.y * 1.15 + patches * 1.6, 3.0)) * 0.6 + softNoise(vec2(vGround.y * 4.2, dot(vGround.xz, vec2(0.35)))) * 0.4;
+          vec3 stone = mix(vec3(0.33, 0.31, 0.29), vec3(0.62, 0.59, 0.54), layers) * (0.82 + litter * 0.3);
+          // Мелкие сколы видно только вблизи.
+          vec2 side = vec2(vGround.x * 0.8 + vGround.z * 0.6, vGround.y + (vGround.z - vGround.x) * 0.25);
+          float chips = softNoise(side * vec2(2.6, 6.5)) * 0.6 + softNoise(side * vec2(9.0, 15.0)) * 0.4;
+          stone *= 0.72 + chips * 0.52;
+          diffuseColor.rgb = mix(diffuseColor.rgb, stone, rock);
+          relief += (layers * 0.16 + chips * 0.12) * rock;
+        }
+        // Снег на вершинах лежит там, где не круто.
+        float snow = smoothstep(34.0, 44.0, vGround.y + (patches - 0.5) * 12.0) * smoothstep(0.6, 0.76, vUp);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.91, 0.96), snow);`,
       )
       .replace(
         '#include <normal_fragment_maps>',
@@ -121,7 +140,7 @@ export function Terrain() {
     group.current.children.forEach((mesh, i) => {
       const { center, radius } = tiles[i]!.boundingSphere!;
       const distance = Math.hypot(center.x - camera.position.x, center.z - camera.position.z) - radius;
-      mesh.visible = distance < daylight.viewDistance + 10;
+      mesh.visible = distance < daylight.viewDistance + (tiles[i]!.userData.top > 18 ? 190 : 10);
     });
   });
   return (
@@ -134,14 +153,6 @@ export function Terrain() {
           />
         ))}
       </group>
-      {/* Вода видна только в топи: в остальных местах земля выше. */}
-      <mesh position={[0, WATER_LEVEL, 190]} rotation-x={-Math.PI / 2}>
-        <planeGeometry args={[420, 250]} />
-        <meshPhongMaterial
-          color={0x8cc4bd} specular={0xffffff} shininess={70} transparent opacity={0.72}
-          emissive={0x8cc4bd} emissiveIntensity={0.15}
-        />
-      </mesh>
     </>
   );
 }

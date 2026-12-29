@@ -5,7 +5,7 @@ import { cargoWeight } from '../../store/save.ts';
 import { sounds } from '../core/audio.ts';
 import { input } from '../core/input.ts';
 import { approach, clamp } from '../core/math.ts';
-import { PLAY_RADIUS, WATER_LEVEL, groundHeight, zoneAt } from '../world/terrain.ts';
+import { PLAY_RADIUS, groundHeight, slopeAt, waterDepth, waterLevelAt, zoneAt } from '../world/terrain.ts';
 import { forEachTreeNear } from '../world/forest.ts';
 import { YARD } from '../world/yard.ts';
 import { forEachObstacleNear, standingHeight } from '../world/obstacles.ts';
@@ -41,6 +41,8 @@ export const player = {
   kick: 0,
   /** Наклон головы при шаге вбок. */
   lean: 0,
+  /** Скорость последнего приземления, м/с: survival.ts решает, больно ли это. */
+  landing: 0,
   /** Просадка при приземлении, м. */
   dip: 0,
 };
@@ -137,7 +139,8 @@ export function updateWalking(dt: number): void {
     forward /= length;
   }
 
-  const inWater = groundHeight(player.x, player.z) < WATER_LEVEL - 0.05;
+  const depth = waterDepth(player.x, player.z);
+  const inWater = depth > 0.05;
   const load = cargoWeight(inventory) / BAGS[bag]!.capacity;
   const joystickFull = Math.hypot(input.joystick.x, input.joystick.y) > 0.93;
   player.sprinting =
@@ -147,14 +150,17 @@ export function updateWalking(dt: number): void {
     (gear.boots2 ? 1.3 : gear.boots1 ? 1.15 : 1) *
     (1 - load * 0.12) *
     (cart.held ? 0.94 - cartLoad() * 0.2 : 1) *
-    (inWater && !gear.boots2 ? 0.6 : 1);
+    (inWater && !gear.boots2 ? (depth > 0.35 ? 0.6 : 0.82) : 1);
 
   // Разворачиваем желание «вперёд и вправо» по направлению взгляда.
   const sin = Math.sin(player.yaw);
   const cos = Math.cos(player.yaw);
   const grip = player.airborne ? 3 : 11;
-  player.velocityX = approach(player.velocityX, (right * cos - forward * sin) * speed, grip, dt);
-  player.velocityZ = approach(player.velocityZ, (-right * sin - forward * cos) * speed, grip, dt);
+  const wishX = right * cos - forward * sin;
+  const wishZ = -right * sin - forward * cos;
+  const climb = player.airborne ? 1 : climbFactor(wishX, wishZ);
+  player.velocityX = approach(player.velocityX, wishX * speed * climb, grip, dt);
+  player.velocityZ = approach(player.velocityZ, wishZ * speed * climb, grip, dt);
   player.x += (player.velocityX + player.knockX) * dt;
   player.z += (player.velocityZ + player.knockZ) * dt;
   player.knockX *= Math.exp(-dt * 5);
@@ -163,7 +169,7 @@ export function updateWalking(dt: number): void {
   avoidQuad();
 
   const ground = Math.max(
-    groundHeight(player.x, player.z), WATER_LEVEL - 0.55, standingHeight(player.x, player.y, player.z),
+    groundHeight(player.x, player.z), waterLevelAt(player.x, player.z) - 0.55, standingHeight(player.x, player.y, player.z),
   );
   if (input.keys.has('Space') && !player.airborne && !cart.held) {
     player.velocityY = 5;
@@ -176,6 +182,7 @@ export function updateWalking(dt: number): void {
       player.y = ground;
       player.airborne = false;
       player.dip = clamp(-player.velocityY * 0.018, 0, 0.16);
+      player.landing = -player.velocityY;
       footstep();
     }
   } else if (player.y - ground > 0.55) {
@@ -194,6 +201,16 @@ export function updateWalking(dt: number): void {
   }
 }
 
+/** В гору идёшь медленнее, а на отвесную стену не забраться вовсе. */
+function climbFactor(x: number, z: number): number {
+  const length = Math.hypot(x, z);
+  if (length < 0.05) return 1;
+  const step = 1.1;
+  const rise = (groundHeight(player.x + (x / length) * step, player.z + (z / length) * step) - groundHeight(player.x, player.z)) / step;
+  if (rise <= 0.15) return 1;
+  return rise > 1.55 ? 0.12 : 1 - (rise - 0.15) * 0.46;
+}
+
 function avoidQuad(): void {
   if (!session.save.gear.quad) return;
   const dx = player.x - quad.x;
@@ -210,13 +227,16 @@ const isOnFloor = (): boolean => Math.abs(player.x - YARD.cabin.x) < 2.6 && Math
 
 function footstep(): void {
   const effort = Math.min(1, player.speed / 9);
-  if (groundHeight(player.x, player.z) < WATER_LEVEL) {
+  if (waterDepth(player.x, player.z) > 0) {
     sounds.step('water', effort);
-    burst(player.x, WATER_LEVEL + 0.05, player.z, { count: 5, color: 0xcfe6e2, speed: 1.5, life: 0.5 });
+    burst(player.x, waterLevelAt(player.x, player.z) + 0.05, player.z, { count: 5, color: 0xcfe6e2, speed: 1.5, life: 0.5 });
   } else if (player.y > groundHeight(player.x, player.z) + 0.2 || isOnFloor()) {
     sounds.step('wood', effort); // Идём по бревну или камню.
   } else {
-    sounds.step(zoneAt(player.x, player.z) === ZONE.north ? 'snow' : 'ground', effort);
+    const zone = zoneAt(player.x, player.z);
+    const stony = slopeAt(player.x, player.z) > 0.7 || (zone === ZONE.rocks && Math.random() < 0.5);
+    const snowy = zone === ZONE.north || player.y > 42;
+    sounds.step(stony ? 'stone' : snowy ? 'snow' : 'ground', effort);
   }
 }
 

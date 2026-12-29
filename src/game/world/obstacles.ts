@@ -1,8 +1,9 @@
 import { SP, SPECIES } from '../../data/species.ts';
+import { isNearPlace } from '../../data/places.ts';
 import { ZONE, ZONES } from '../../data/zones.ts';
 import { TAU, noise, seededRandom } from '../core/math.ts';
 import { forEachTreeNear } from './forest.ts';
-import { GRANDPA_POSITION, WATER_LEVEL, distanceToPath, groundHeight, zoneAt } from './terrain.ts';
+import { GRANDPA_POSITION, PLAY_RADIUS, distanceToPath, groundHeight, slopeAt, waterDepth, zoneAt } from './terrain.ts';
 
 /** Валуны, поваленные стволы и старые пни: всё, обо что можно споткнуться в лесу. */
 
@@ -47,9 +48,9 @@ const between = (a: number, b: number): number => a + random() * (b - a);
 /** Свободно ли место: не на тропе, не в воде и не внутри дерева. */
 function isFree(x: number, z: number, radius: number): boolean {
   const r = Math.hypot(x, z);
-  if (r < 34 || r > 284 || distanceToPath(x, z) < radius + 2) return false;
+  if (r < 34 || r > PLAY_RADIUS - 8 || isNearPlace(x, z, radius + 1.5) || distanceToPath(x, z) < radius + 2) return false;
   if (Math.hypot(x - GRANDPA_POSITION.x, z - GRANDPA_POSITION.z) < 15) return false;
-  if (groundHeight(x, z) < WATER_LEVEL - 0.3) return false;
+  if (waterDepth(x, z) > 0.3) return false;
   let free = true;
   forEachTreeNear(x, z, radius + 3, (tree) => {
     if (Math.hypot(tree.x - x, tree.z - z) < tree.radius + radius + 0.25) free = false;
@@ -61,7 +62,7 @@ function scatter<T>(count: number, radius: number, create: (x: number, z: number
   const list: T[] = [];
   for (let attempt = 0; attempt < count * 14 && list.length < count; attempt++) {
     const angle = random() * TAU;
-    const distance = 36 + Math.sqrt(random()) * 246;
+    const distance = 36 + Math.sqrt(random()) * (PLAY_RADIUS - 46);
     const x = Math.cos(angle) * distance;
     const z = Math.sin(angle) * distance;
     if (!isFree(x, z, radius)) continue;
@@ -76,15 +77,24 @@ const treesOf = (x: number, z: number): number => {
   return common[Math.floor(random() * common.length)] ?? SP.spruce;
 };
 
-export const boulders: Boulder[] = scatter(330, 1.1, (x, z) => {
-  // Камни любят собираться в россыпи: на севере и у великанов их больше.
-  const rocky = zoneAt(x, z) === ZONE.north || zoneAt(x, z) === ZONE.giants;
-  if (noise(x * 0.03 + 11, z * 0.03) < (rocky ? 0.3 : 0.5)) return null;
-  const size = random() < 0.16 ? between(1.3, 2.3) : between(0.35, 1.1);
-  return { x, z, y: groundHeight(x, z), size, flat: between(0.55, 0.95), yaw: random() * TAU, seed: random() * 40 };
+/** Насколько каменист каждый лес: доля удачных попыток поставить валун. */
+const ROCKINESS: Record<number, number> = {
+  [ZONE.north]: 0.6, [ZONE.giants]: 0.6, [ZONE.mountains]: 0.95, [ZONE.rocks]: 1.1, [ZONE.lakes]: 0.25, [ZONE.swamp]: 0.2,
+};
+
+export const boulders: Boulder[] = scatter(1400, 1.1, (x, z) => {
+  const zone = zoneAt(x, z);
+  const rockiness = ROCKINESS[zone] ?? 0.42;
+  // Камни любят собираться в россыпи.
+  if (noise(x * 0.03 + 11, z * 0.03) < 0.85 - rockiness * 0.75) return null;
+  const wild = zone === ZONE.mountains || zone === ZONE.rocks;
+  const roll = random();
+  const size = wild && roll < 0.14 ? between(2.4, 5) : roll < 0.2 ? between(1.3, 2.3) : between(0.35, 1.1);
+  if (size > 1.5 && distanceToPath(x, z) < size + 2.5) return null;
+  return { x, z, y: groundHeight(x, z), size, flat: between(0.55, 0.95), yaw: random() * TAU, seed: random() };
 });
 
-export const oldLogs: OldLog[] = scatter(150, 1.2, (x, z) => {
+export const oldLogs: OldLog[] = scatter(330, 1.2, (x, z) => {
   const species = treesOf(x, z);
   const length = between(3.2, 7.5);
   const radius = Math.min(0.42, SPECIES[species]!.radius * between(0.75, 1.1));
@@ -93,12 +103,12 @@ export const oldLogs: OldLog[] = scatter(150, 1.2, (x, z) => {
   const dz = Math.cos(yaw) * length * 0.5;
   const a = groundHeight(x - dx, z - dz);
   const b = groundHeight(x + dx, z + dz);
-  if (Math.abs(a - b) > length * 0.45 || distanceToPath(x + dx, z + dz) < 1.5 || distanceToPath(x - dx, z - dz) < 1.5) return null;
+  if (slopeAt(x, z) > 0.6 || Math.abs(a - b) > length * 0.45 || distanceToPath(x + dx, z + dz) < 1.5 || distanceToPath(x - dx, z - dz) < 1.5) return null;
   const y = Math.max((a + b) / 2, groundHeight(x, z)) + radius * 0.62;
   return { x, y, z, yaw, tilt: Math.atan2(b - a, length), length, radius, species };
 });
 
-export const oldStumps: OldStump[] = scatter(210, 0.5, (x, z) => {
+export const oldStumps: OldStump[] = scatter(430, 0.5, (x, z) => {
   const species = treesOf(x, z);
   const kind = random() < 0.58 ? 'cut' : 'broken';
   return {

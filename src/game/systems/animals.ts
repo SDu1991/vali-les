@@ -2,7 +2,7 @@ import { ANIMALS, type AnimalKind } from '../../data/animals.ts';
 import { showToast } from '../../store/gameStore.ts';
 import { TAU, approach, clamp, pick, randomRange, seededRandom } from '../core/math.ts';
 import {
-  PLAY_RADIUS, WATER_LEVEL, distanceToPath, groundHeight, zoneAt,
+  PLAY_RADIUS, WATER_LEVEL, distanceToPath, groundHeight, slopeAt, waterDepth, zoneAt,
 } from '../world/terrain.ts';
 import { clock } from '../core/clock.ts';
 import { daylight } from './daylight.ts';
@@ -73,13 +73,13 @@ function suits(kind: AnimalKind, x: number, z: number): boolean {
   const height = groundHeight(x, z);
   if (kind.ground === 'water') return height < WATER_LEVEL - 0.18;
   if (kind.ground === 'shore') return height > WATER_LEVEL - 0.35 && height < WATER_LEVEL + 1.4;
-  return height > WATER_LEVEL + 0.05;
+  return waterDepth(x, z) < -0.05 && slopeAt(x, z) < 1.3;
 }
 
 function findHome(random: () => number, kind: AnimalKind, zone: number): { x: number; z: number } | null {
-  for (let attempt = 0; attempt < 600; attempt++) {
+  for (let attempt = 0; attempt < 1500; attempt++) {
     const angle = random() * TAU;
-    const r = 30 + random() * 230;
+    const r = 30 + Math.sqrt(random()) * (PLAY_RADIUS - 45);
     const x = Math.cos(angle) * r;
     const z = Math.sin(angle) * r;
     if (zoneAt(x, z) !== zone || !suits(kind, x, z)) continue;
@@ -237,7 +237,7 @@ function fight(animal: Animal, distance: number, dt: number): void {
   const fire = nearestFire(animal.x, animal.z);
   const safe =
     quad.riding || Math.hypot(player.x, player.z) < SAFE_YARD || distanceToFire() < FIRE_FEAR - 1.5 ||
-    groundHeight(player.x, player.z) < WATER_LEVEL - 0.6;
+    waterDepth(player.x, player.z) > 0.6;
   // Раненый хищник спасается, а кабан и медведь дерутся до конца.
   const scared = kind.temper === 'hunter' && animal.health < kind.health! * 0.28;
 
@@ -281,7 +281,7 @@ function attack(animal: Animal, distance: number, toPlayer: number, dt: number):
   const reach = kind.radius + 2.3;
   switch (animal.mood) {
     case 'hunt': {
-      const busy = animals.filter((other) => other !== animal && (other.mood === 'windup' || other.mood === 'lunge')).length;
+      const busy = animals.filter((other) => other !== animal && other.active && (other.mood === 'windup' || other.mood === 'lunge')).length;
       const wait = busy >= MAX_ATTACKERS;
       // Заходит сбоку, а не по прямой: у каждого зверя свой край.
       const side = (animal.id % 2 ? 1 : -1) * (wait ? 1.25 : clamp((distance - 5) * 0.05, 0, 0.5));

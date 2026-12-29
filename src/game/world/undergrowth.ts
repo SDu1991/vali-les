@@ -2,7 +2,7 @@ import { ZONE } from '../../data/zones.ts';
 import { clock } from '../core/clock.ts';
 import { TAU, hash2, noise } from '../core/math.ts';
 import { forEachObstacleNear } from './obstacles.ts';
-import { WATER_LEVEL, distanceToPath, groundHeight, zoneAt } from './terrain.ts';
+import { PLAY_RADIUS, WATER_LEVEL, distanceToPath, groundHeight, slopeAt, waterLevelAt, zoneAt } from './terrain.ts';
 
 /**
  * Подлесок: кусты, папоротники, цветы, камыш, грибы.
@@ -45,6 +45,23 @@ const MIX: Record<number, [PlantName, number][]> = {
   ],
 };
 
+Object.assign(MIX, {
+  [ZONE.mountains]: [
+    ['heather', 0.1], ['pebbles', 0.2], ['fern', 0.05], ['berries', 0.03], ['sticks', 0.05], ['bells', 0.04], ['shrub', 0.03],
+  ],
+  [ZONE.rocks]: [
+    ['pebbles', 0.26], ['heather', 0.1], ['shrub', 0.06], ['sticks', 0.05], ['daisies', 0.03], ['berries', 0.02],
+  ],
+  [ZONE.lakes]: [
+    ['reeds', 0.16], ['daisies', 0.12], ['clover', 0.12], ['bush', 0.07], ['bells', 0.07], ['fern', 0.06],
+    ['berries', 0.045], ['mushrooms', 0.03], ['sticks', 0.04],
+  ],
+  [ZONE.thicket]: [
+    ['fern', 0.26], ['shrub', 0.08], ['bush', 0.07], ['mushrooms', 0.07], ['toadstools', 0.05], ['sticks', 0.12],
+    ['berries', 0.045], ['clover', 0.05],
+  ],
+} satisfies typeof MIX);
+
 /** Сторона клетки, м. */
 export const PLANT_CELL = 1.9;
 
@@ -82,7 +99,7 @@ export function plantAt(column: number, row: number): Plant | null {
   const x = (column + 0.15 + hash2(column, row + 900) * 0.7) * PLANT_CELL;
   const z = (row + 0.15 + hash2(column + 900, row) * 0.7) * PLANT_CELL;
   const r = Math.hypot(x, z);
-  if (r < 25 || r > 288 || distanceToPath(x, z) < 1.9) return null;
+  if (r < 25 || r > PLAY_RADIUS - 4 || slopeAt(x, z) > 0.95 || distanceToPath(x, z) < 1.9) return null;
   const y = groundHeight(x, z);
   const zone = zoneAt(x, z);
 
@@ -98,7 +115,7 @@ export function plantAt(column: number, row: number): Plant | null {
     }
   }
   if (!name) return null;
-  if (y < WATER_LEVEL + 0.04 && name !== 'reeds') return null;
+  if (y < waterLevelAt(x, z) + 0.04 && name !== 'reeds') return null;
   if (name === 'reeds' && Math.abs(y - WATER_LEVEL) > 0.75) return null;
   let blocked = false;
   forEachObstacleNear(x, z, (o) => {

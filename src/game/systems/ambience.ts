@@ -2,7 +2,7 @@ import { ZONE } from '../../data/zones.ts';
 import { audioContext, moveListener, output, playSample, sounds, type Place } from '../core/audio.ts';
 import { TAU, approach, randomRange, smoothstep } from '../core/math.ts';
 import { getSample } from '../core/samples.ts';
-import { WATER_LEVEL, groundHeight } from '../world/terrain.ts';
+import { groundHeight, waterDepth, waterLevelAt } from '../world/terrain.ts';
 import { animals } from './animals.ts';
 import { daylight } from './daylight.ts';
 import { fireStrength, nearestFire } from './fires.ts';
@@ -106,6 +106,10 @@ const MIX: Record<number, [chorus: number, woods: number, calm: number, wind: nu
   [ZONE.north]: [0, 0.02, 0.05, 0.62],
   [ZONE.giants]: [0.14, 0.2, 0.26, 0.16],
   [ZONE.grandpa]: [0.34, 0.14, 0.12, 0.14],
+  [ZONE.mountains]: [0.02, 0.05, 0.08, 0.66],
+  [ZONE.rocks]: [0.05, 0.08, 0.14, 0.44],
+  [ZONE.lakes]: [0.46, 0.18, 0.05, 0.1],
+  [ZONE.thicket]: [0.05, 0.14, 0.38, 0.14],
 };
 
 /** Точка вокруг игрока, откуда донесётся звук. */
@@ -177,13 +181,12 @@ function setLayers(dt: number, playing: boolean): void {
 
 /** Ищет ближайшую воду: её плеск слышен с берега. */
 function findWater(): Place | null {
-  if (player.z < 50) return null;
   for (const distance of [0, 5, 10, 16, 24]) {
     for (let i = 0; i < 12; i++) {
       const angle = (i / 12) * TAU;
       const x = player.x + Math.cos(angle) * distance;
       const z = player.z + Math.sin(angle) * distance;
-      if (groundHeight(x, z) < WATER_LEVEL - 0.2) return { x, y: WATER_LEVEL, z };
+      if (waterDepth(x, z) > 0.12) return { x, y: waterLevelAt(x, z), z };
     }
   }
   return null;

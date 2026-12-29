@@ -5,7 +5,7 @@ import { ZONE, ZONES } from '../data/zones.ts';
 import { TAU, randomRange } from '../game/core/math.ts';
 import { ModelBuilder, UP, transform } from '../game/models/ModelBuilder.ts';
 import { solidMaterial } from '../game/models/materials.ts';
-import { WATER_LEVEL, distanceToPath, groundHeight, zoneAt } from '../game/world/terrain.ts';
+import { PLAY_RADIUS, distanceToPath, groundHeight, slopeAt, waterLevelAt, zoneAt } from '../game/world/terrain.ts';
 import { InstanceList } from './instances.ts';
 import { isInView, view } from './view.ts';
 
@@ -86,8 +86,8 @@ export function Grass() {
     const zone = zoneAt(x, z);
     const r = Math.hypot(x, z);
     tuft.grows =
-      r > 19 && r < 295 && tuft.y > WATER_LEVEL && distanceToPath(x, z) > 2.2 &&
-      (zone !== ZONE.north || i % 4 === 0);
+      r > 19 && r < PLAY_RADIUS && tuft.y > waterLevelAt(x, z) && slopeAt(x, z) < 0.75 && tuft.y < 40 && distanceToPath(x, z) > 2.2 &&
+      (zone !== ZONE.north || i % 4 === 0) && (zone !== ZONE.rocks || i % 3 === 0);
     position.set(x, tuft.y, z);
     rotation.setFromAxisAngle(UP, tuft.angle);
     matrix.compose(position, rotation, scale.setScalar(tuft.size)).toArray(matrices, i * 16);

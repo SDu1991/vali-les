@@ -4,7 +4,7 @@ import { cargoWeight } from '../../store/save.ts';
 import { sounds } from '../core/audio.ts';
 import { input } from '../core/input.ts';
 import { approach, clamp } from '../core/math.ts';
-import { WATER_LEVEL, groundHeight, zoneAt } from '../world/terrain.ts';
+import { groundHeight, waterDepth, waterLevelAt, zoneAt } from '../world/terrain.ts';
 import { YARD } from '../world/yard.ts';
 import { burst } from './particles.ts';
 import { ram } from './destruction.ts';
@@ -49,7 +49,7 @@ export function placeOnGround(pose: Pose, x: number, z: number, yaw: number): vo
   const forwardZ = -Math.cos(yaw) * step;
   pose.x = x;
   pose.z = z;
-  pose.y = Math.max(groundHeight(x, z), WATER_LEVEL - 0.35) + 0.02;
+  pose.y = Math.max(groundHeight(x, z), waterLevelAt(x, z) - 0.35) + 0.02;
   pose.yaw = yaw;
   pose.pitch = Math.atan2(
     groundHeight(x + forwardX, z + forwardZ) - groundHeight(x - forwardX, z - forwardZ), 2 * step,
@@ -105,7 +105,10 @@ export function updateDriving(dt: number): void {
   const { right, forward } = moveIntent();
   const goal = forward > 0 ? TOP_SPEED * forward : 5 * forward;
   quad.speed = approach(quad.speed, goal, forward ? 0.9 : 1.6, dt);
-  const inWater = groundHeight(quad.x, quad.z) < WATER_LEVEL;
+  const inWater = waterDepth(quad.x, quad.z) > 0;
+  // В крутую гору мотор не тянет.
+  const rise = Math.sin(quad.body.pitch) * Math.sign(quad.speed);
+  if (rise > 0.3) quad.speed *= Math.exp(-dt * (rise - 0.3) * 7);
   if (inWater) quad.speed *= Math.exp(-dt * 1.6);
 
   // Руль работает только на ходу, а задним ходом наоборот.

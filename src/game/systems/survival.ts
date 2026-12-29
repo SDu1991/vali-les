@@ -10,7 +10,7 @@ import { sounds } from '../core/audio.ts';
 import { clock } from '../core/clock.ts';
 import { clamp } from '../core/math.ts';
 import { supplyModel } from '../models/supplyModels.ts';
-import { WATER_LEVEL, groundHeight } from '../world/terrain.ts';
+import { groundHeight, waterDepth } from '../world/terrain.ts';
 import type { Plant } from '../world/undergrowth.ts';
 import { pickPlant } from '../world/undergrowth.ts';
 import { YARD } from '../world/yard.ts';
@@ -79,6 +79,9 @@ export function updateSurvival(dt: number): void {
     if (vitals.stamina > 25) player.exhausted = false;
   }
   updateWarmth(dt);
+  // Падение с высоты: до пяти метров только коленки гудят.
+  if (player.landing > 11.5) hurtPlayer((player.landing - 11.5) * 9, null);
+  player.landing = 0;
 
   untilPulse -= dt;
   if (untilPulse <= 0) {
@@ -89,9 +92,13 @@ export function updateSurvival(dt: number): void {
 
 /** К какой температуре тянется тело: 100 тепло, ниже 25 опасно. */
 function comfort(): number {
-  let value = currentZone.index === ZONE.north ? 48 - daylight.night * 34 : 100 - daylight.night * 38;
+  let value =
+    currentZone.index === ZONE.north ? 48 - daylight.night * 34
+    // В горах холоднее с каждым метром.
+    : currentZone.index === ZONE.mountains ? 84 - Math.max(0, player.y - 12) * 0.9 - daylight.night * 34
+    : 100 - daylight.night * 38;
   if (session.save.gear.coat) value += 36;
-  if (groundHeight(player.x, player.z) < WATER_LEVEL - 0.05 && !quad.riding) value -= 30;
+  if (waterDepth(player.x, player.z) > 0.05 && !quad.riding) value -= 30;
   if (distanceToFire() < 6.5) value = 100;
   return clamp(value, 0, 100);
 }
@@ -345,7 +352,7 @@ export function makeCampfireHere(): void {
   const x = player.x - Math.sin(player.yaw) * 1.9;
   const z = player.z - Math.cos(player.yaw) * 1.9;
   const y = groundHeight(x, z);
-  if (y < WATER_LEVEL + 0.05) {
+  if (waterDepth(x, z) > -0.05) {
     showToast('В воде костёр не разжечь', 'warn');
     return;
   }

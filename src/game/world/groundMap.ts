@@ -1,9 +1,9 @@
 import { ZONE, ZONES } from '../../data/zones.ts';
 import { lerp, noise, smoothstep } from '../core/math.ts';
-import { WATER_LEVEL, distanceToPath, groundHeight, zoneAt } from './terrain.ts';
+import { PLAY_RADIUS, WORLD_HALF, distanceToPath, groundHeight, waterLevelAt, zoneAt } from './terrain.ts';
 
 /** Размер картинки земли в пикселях: 1 пиксель на 1 метр. */
-export const MAP_SIZE = 640;
+export const MAP_SIZE = WORLD_HALF * 2;
 
 type Rgb = [number, number, number];
 
@@ -24,13 +24,33 @@ function drawGroundMap(): HTMLCanvasElement {
   const image = context.createImageData(MAP_SIZE, MAP_SIZE);
   const zoneColors = ZONES.map<Rgb>(({ groundColor: c }) => [c >> 16, (c >> 8) & 255, c & 255]);
 
+  // Лес узнаём не для каждого пикселя, а раз в 4 м, и плавно смешиваем: быстрее и без резких границ.
+  const step = 4;
+  const row = MAP_SIZE / step + 2;
+  const zones = new Uint8Array(row * row);
+  for (let j = 0; j < row; j++) {
+    for (let i = 0; i < row; i++) zones[j * row + i] = zoneAt(i * step - WORLD_HALF, j * step - WORLD_HALF);
+  }
+  const zoneColor = (px: number, py: number): Rgb => {
+    const i = Math.floor(px / step);
+    const j = Math.floor(py / step);
+    const k = j * row + i;
+    const a = zones[k]!;
+    const b = zones[k + 1]!;
+    const c = zones[k + row]!;
+    const d = zones[k + row + 1]!;
+    if (a === b && b === c && c === d) return zoneColors[a]!;
+    const u = px / step - i;
+    const v = py / step - j;
+    return mix(mix(zoneColors[a]!, zoneColors[b]!, u), mix(zoneColors[c]!, zoneColors[d]!, u), v);
+  };
+
   for (let py = 0; py < MAP_SIZE; py++) {
     for (let px = 0; px < MAP_SIZE; px++) {
       const x = px + 0.5 - MAP_SIZE / 2;
       const z = py + 0.5 - MAP_SIZE / 2;
       const r = Math.hypot(x, z);
-      const zone = zoneAt(x, z);
-      const base = zoneColors[zone]!;
+      const base = zoneColor(px, py);
       const shade = 0.92 + noise(x * 0.11, z * 0.11) * 0.1 + noise(x * 0.03 + 7, z * 0.03) * 0.06;
       let color: Rgb = [base[0] * shade, base[1] * shade, base[2] * shade];
 
@@ -42,15 +62,17 @@ function drawGroundMap(): HTMLCanvasElement {
         const light = 0.95 + noise(x * 0.4, z * 0.4) * 0.08;
         color = mix(color, [216 * light, 189 * light, 152 * light], dirt);
       }
-      // Ил у воды.
-      if (zone === ZONE.swamp) {
-        const h = groundHeight(x, z);
-        if (h < WATER_LEVEL + 0.35) {
-          color = mix(color, [122, 142, 116], smoothstep(WATER_LEVEL + 0.35, WATER_LEVEL - 0.1, h));
-        }
+      // Песок и ил у воды, а под водой дно темнеет: на карте видны реки и озёра.
+      const h = groundHeight(x, z);
+      const level = waterLevelAt(x, z);
+      if (h < level + 0.45) {
+        const mud = zones[Math.floor(py / step) * row + Math.floor(px / step)] === ZONE.swamp;
+        color = mix(color, mud ? [122, 142, 116] : [222, 205, 164], smoothstep(level + 0.45, level + 0.08, h));
+        color = mix(color, mud ? [96, 132, 122] : [92, 152, 168], smoothstep(level - 0.05, level - 0.75, h));
       }
-      // Камень по краю карты.
-      if (r > 292) color = mix(color, [196, 194, 188], smoothstep(292, 312, r));
+      // Чем выше, тем светлее камень.
+      if (h > 16) color = mix(color, [186, 184, 180], smoothstep(16, 40, h) * 0.75);
+      if (r > PLAY_RADIUS) color = mix(color, [196, 194, 188], smoothstep(PLAY_RADIUS, PLAY_RADIUS + 20, r));
 
       image.data.set([color[0], color[1], color[2], 255], (py * MAP_SIZE + px) * 4);
     }

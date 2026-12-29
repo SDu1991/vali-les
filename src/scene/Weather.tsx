@@ -16,6 +16,10 @@ const AIR = [
   { color: 0xffffff, size: 0.13, opacity: 1, fall: -1.7, drift: 0.7 },
   { color: 0xffe9a8, size: 0.07, opacity: 0.8, fall: -0.1, drift: 0.2 },
   { color: 0xffb52e, size: 0.15, opacity: 0.95, fall: -0.6, drift: 0.6 },
+  { color: 0xffffff, size: 0.09, opacity: 0.7, fall: -0.7, drift: 1.2 },
+  { color: 0xf5e3bd, size: 0.05, opacity: 0.6, fall: -0.08, drift: 0.9 },
+  { color: 0xffffff, size: 0.06, opacity: 0.6, fall: 0.04, drift: 0.35 },
+  { color: 0xc9f08a, size: 0.07, opacity: 0.6, fall: -0.04, drift: 0.2 },
 ];
 
 const COUNT = 420;

@@ -1,6 +1,6 @@
 import { ZONE, ZONES } from '../../data/zones.ts';
 import { SPECIES } from '../../data/species.ts';
-import { PATHS, groundHeight } from './terrain.ts';
+import { PATHS, RING, groundHeight, pathWiggle } from './terrain.ts';
 
 /** Где что стоит во дворе. Постройки собираются в game/world/structures.ts. */
 export const YARD = {
@@ -42,16 +42,29 @@ export interface SignPost {
   z: number;
 }
 
-/** Столбы указателей у начала каждой тропы. */
-export const signPosts: SignPost[] = PATHS.map(({ angle }) => {
-  const distance = 31;
-  const aside = 2.9;
+interface Road {
+  angle: number;
+  distance: number;
+  zone: number;
+}
+
+/** Указатели: у двора на каждой тропе и дальше, у кольцевой, где начинаются дальние земли. */
+const ROADS: Road[] = [
+  ...PATHS.map(({ angle, zone }) => ({ angle, zone, distance: 31 })),
+  { angle: 0, zone: ZONE.rocks, distance: RING - 14 },
+  { angle: Math.PI / 2, zone: ZONE.lakes, distance: RING - 12 },
+  { angle: Math.PI, zone: ZONE.thicket, distance: RING - 32 },
+  { angle: -Math.PI / 2, zone: ZONE.mountains, distance: RING - 12 },
+];
+
+export const signPosts: SignPost[] = ROADS.map(({ angle, distance }) => {
+  const aside = 2.9 + pathWiggle(angle, distance);
   const x = Math.cos(angle) * distance - Math.sin(angle) * aside;
   const z = Math.sin(angle) * distance + Math.cos(angle) * aside;
   return { x, z, y: groundHeight(x, z) };
 });
 
-const roadSigns: SignInfo[] = PATHS.map(({ angle, zone }, i) => {
+const roadSigns: SignInfo[] = ROADS.map(({ angle, zone }, i) => {
   const post = signPosts[i]!;
   const { name, mix } = ZONES[zone]!;
   const names = mix

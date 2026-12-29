@@ -2,7 +2,7 @@ import { BAGS } from '../../data/gear.ts';
 import { SPECIES } from '../../data/species.ts';
 import { ZONES } from '../../data/zones.ts';
 import {
-  useFrameStore, useGameStore, type HudState, type TargetInfo,
+  useFrameStore, useGameStore, type HudState, type TargetInfo, type Vitals,
 } from '../../store/gameStore.ts';
 import { cargoWeight } from '../../store/save.ts';
 import { world } from '../../store/worldStore.ts';
@@ -32,6 +32,7 @@ function targetProgress(): number {
   const { target } = hands;
   if (!target) return 0;
   if (target.kind === 'mark') return target.mark.progress;
+  if (target.kind === 'animal') return 1 - target.animal.health / target.animal.kind.health!;
   return world().cutting.find((c) => c.tree === target.tree)?.cut.progress ?? 0;
 }
 
@@ -41,10 +42,12 @@ export function publishHud(): void {
   const state = useGameStore.getState();
   const hud = readHud();
   const target = readTarget();
+  const vitals = readVitals();
   // Новый объект отдаём, только если что-то изменилось: иначе React рисовал бы впустую.
   useGameStore.setState({
     hud: isSame(state.hud, hud) ? state.hud : hud,
     target: isSame(state.target, target) ? state.target : target,
+    vitals: isSame(state.vitals, vitals) ? state.vitals : vitals,
     goal: guide.goal.text,
     action: guide.action?.label ?? null,
   });
@@ -70,13 +73,28 @@ function readHud(): HudState {
   };
 }
 
+function readVitals(): Vitals | null {
+  const { survival, vitals, bleeding, poison } = session.save;
+  if (!survival) return null;
+  return {
+    health: Math.ceil(vitals.health), food: Math.ceil(vitals.food), water: Math.ceil(vitals.water),
+    // Силы меняются часто, поэтому показываем их шагами по 4.
+    stamina: Math.ceil(vitals.stamina / 4) * 4, warmth: Math.ceil(vitals.warmth),
+    bleeding: bleeding > 0, poisoned: poison > 0,
+  };
+}
+
 function readTarget(): TargetInfo | null {
   const { target } = hands;
   if (!target) return null;
+  if (target.kind === 'animal') {
+    const { name, temper } = target.animal.kind;
+    return { title: name, hint: temper ? 'бей и отступай от броска' : 'добыча', hardness: null, price: null };
+  }
   const { name, hardness, logPrice } = SPECIES[target.species]!;
   return target.kind === 'mark'
-    ? { title: `${name}: распил`, hardness: null, price: null }
-    : { title: name, hardness, price: logPrice * target.tree.scale ** 2 };
+    ? { title: `${name}: распил`, hint: 'режь по оранжевой метке', hardness: null, price: null }
+    : { title: name, hint: null, hardness, price: logPrice * target.tree.scale ** 2 };
 }
 
 function isSame(a: object | null, b: object | null): boolean {

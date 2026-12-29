@@ -11,6 +11,7 @@ import { sounds } from '../core/audio.ts';
 import { clock } from '../core/clock.ts';
 import { lerp, smoothstep } from '../core/math.ts';
 import { makeAcorn, makeFind } from '../models/logModels.ts';
+import { supplyModel } from '../models/supplyModels.ts';
 import { WATER_LEVEL, groundHeight } from '../world/terrain.ts';
 import { finishGame } from './ending.ts';
 import { player } from './player.ts';
@@ -48,6 +49,10 @@ function dropTreasure(content: LooseItem['content'], geometry: BufferGeometry, x
 
 export const dropFind = (find: number, x: number, z: number): void =>
   dropTreasure({ kind: 'find', find }, makeFind(FINDS[find]!.color), x, z);
+
+/** Мясо добытого зверя. */
+export const dropMeat = (count: number, x: number, z: number): void =>
+  dropTreasure({ kind: 'meat', count }, supplyModel('rawMeat').clone(), x, z);
 
 export const dropAcorn = (x: number, z: number): void =>
   dropTreasure({ kind: 'acorn' }, makeAcorn(), x, z);
@@ -88,6 +93,14 @@ function pickTreasure(item: LooseItem): void {
   item.geometry.dispose();
   if (item.content.kind === 'acorn') {
     finishGame();
+    return;
+  }
+  if (item.content.kind === 'meat') {
+    const { supplies } = session.save;
+    supplies.rawMeat = (supplies.rawMeat ?? 0) + item.content.count;
+    sounds.rustle();
+    showToast(`Сырое мясо: +${item.content.count}. Пожарь его на костре`, 'good');
+    commit();
     return;
   }
   if (item.content.kind !== 'find') return;

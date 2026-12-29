@@ -11,6 +11,7 @@ export const YARD = {
   cabin: { x: -17, z: 6 },
   orders: { x: 0, z: -17.5 },
   sapling: { x: 6, z: 5 },
+  well: { x: -8.5, z: 13 },
 };
 
 /** Прямоугольные препятствия, сквозь которые нельзя пройти. */
@@ -34,6 +35,7 @@ export const YARD_BOXES: Box[] = [
   box(YARD.fuel.x + 0.4, YARD.fuel.z + 0.2, 2.9, 1.9),
   box(YARD.cabin.x, YARD.cabin.z, 6, 5.4),
   box(YARD.orders.x, YARD.orders.z, 2.8, 0.5),
+  box(YARD.well.x, YARD.well.z, 1.7, 1.7),
 ];
 
 export interface SignInfo {

@@ -111,7 +111,7 @@ export function plantAt(column: number, row: number): Plant | null {
   };
 }
 
-/** Ближайший куст с ягодами или гриб, до которого можно дотянуться. */
+/** Ближайшие ягоды, гриб или ветки, до которых можно дотянуться. */
 export function nearestForage(x: number, z: number, reach: number): Plant | null {
   const column = Math.floor(x / PLANT_CELL);
   const row = Math.floor(z / PLANT_CELL);
@@ -120,7 +120,7 @@ export function nearestForage(x: number, z: number, reach: number): Plant | null
   for (let i = -2; i <= 2; i++) {
     for (let j = -2; j <= 2; j++) {
       const plant = plantAt(column + i, row + j);
-      if (!plant || !['berries', 'mushrooms', 'toadstools'].includes(plant.name) || isPicked(plant.key)) continue;
+      if (!plant || !['berries', 'mushrooms', 'toadstools', 'sticks'].includes(plant.name) || isPicked(plant.key)) continue;
       const distance = Math.hypot(plant.x - x, plant.z - z);
       if (distance < bestDistance) {
         bestDistance = distance;

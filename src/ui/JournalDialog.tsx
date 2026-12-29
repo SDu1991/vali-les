@@ -82,7 +82,9 @@ function AnimalsList({ save }: { save: SaveData }) {
             <CardContent>
               <Typography variant="h3" gutterBottom>{animal.name}</Typography>
               <Typography variant="body2" sx={{ color: 'text.secondary' }}>{animal.description}</Typography>
-              <Typography variant="body2">Живёт: {homes}</Typography>
+              <Typography variant="body2">
+                Живёт: {homes}{save.hunted[i] ? `. Добыто: ${save.hunted[i]}` : ''}
+              </Typography>
             </CardContent>
           </Card>
         ) : (

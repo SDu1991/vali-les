@@ -1,0 +1,111 @@
+import * as THREE from 'three';
+import type { SupplyId } from '../../data/survival.ts';
+import { TAU, hash2 } from '../core/math.ts';
+import { ModelBuilder, transform, type Paint } from './ModelBuilder.ts';
+
+/** Модели припасов: для рюкзака, лавки, костра и предметов на земле. Размер около полуметра. */
+
+const HALF_PI = Math.PI / 2;
+
+/** Кусок мяса на косточке. */
+function meat(b: ModelBuilder, flesh: number, streak: number, bone: number): void {
+  const base = new THREE.Color(flesh);
+  const second = new THREE.Color(streak);
+  const paint: Paint = (x, y, z) =>
+    base.clone().lerp(second, Math.max(0, Math.sin(x * 26 + Math.sin(y * 17) * 2 + z * 9)) * 0.75);
+  b.ball(0.2, [0, 0.04, 0], paint, [1.25, 0.95, 0.85], [0, 0, 0.5]);
+  b.ball(0.15, [-0.12, -0.05, 0.02], paint, [1.1, 1, 0.9]);
+  b.cylinder(0.032, 0.34, [0.27, 0.17, 0], bone, [0, 0, -1.05], 14);
+  b.ball(0.05, [0.4, 0.27, 0.025], bone);
+  b.ball(0.05, [0.43, 0.22, -0.025], bone);
+}
+
+const build: Record<SupplyId, (b: ModelBuilder) => void> = {
+  berries(b) {
+    for (let i = 0; i < 11; i++) {
+      const a = i * 2.4;
+      const r = 0.05 + Math.sqrt(i) * 0.055;
+      b.ball(0.075, [Math.cos(a) * r, 0.05 + hash2(i, 3) * 0.12, Math.sin(a) * r], i % 3 ? 0xe04b52 : 0xb93348);
+    }
+    b.ball(0.15, [-0.2, 0.04, 0.1], 0x7fb765, [1.2, 0.16, 0.7], [0, 0.5, 0.2]);
+    b.ball(0.15, [0.2, 0.04, -0.1], 0x6aa556, [1.2, 0.16, 0.7], [0, 0.6, -0.2]);
+  },
+  mushrooms(b) {
+    for (const [x, s] of [[-0.12, 1], [0.17, 0.72]] as const) {
+      b.cylinder([0.06 * s, 0.085 * s], 0.26 * s, [x, 0.13 * s, 0], 0xf6ead2);
+      b.ball(0.18 * s, [x, 0.28 * s, 0], 0xb0764c, [1, 0.62, 1]);
+    }
+  },
+  toadstool(b) {
+    b.cylinder([0.05, 0.075], 0.32, [0, 0.16, 0], 0xfbf4e6);
+    b.ball(0.2, [0, 0.34, 0], 0xe2483f, [1, 0.62, 1]);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * TAU;
+      const h = i % 2 ? 0.75 : 0.4;
+      b.ball(0.028, [Math.cos(a) * 0.2 * Math.cos(h), 0.34 + Math.sin(h) * 0.13, Math.sin(a) * 0.2 * Math.cos(h)], 0xffffff);
+    }
+  },
+  rawMeat: (b) => meat(b, 0xd9605e, 0xf4b0a2, 0xfbf2e2),
+  friedMeat: (b) => meat(b, 0x9a5730, 0x6b361d, 0xf3e2c6),
+  burntMeat: (b) => meat(b, 0x3b2f2b, 0x221b19, 0x8d8073),
+  bread(b) {
+    const crust = new THREE.Color(0xc98a4b);
+    const flour = new THREE.Color(0xf0cf97);
+    b.ball(0.24, [0, 0.12, 0], (x) => crust.clone().lerp(flour, Math.max(0, Math.sin(x * 34)) * 0.8), [1.45, 0.75, 0.85]);
+  },
+  stew(b) {
+    b.cylinder(0.2, 0.3, [0, 0.15, 0], 0xc9d2d6, undefined, 36);
+    b.cylinder(0.204, 0.19, [0, 0.15, 0], 0xd9574a, undefined, 36);
+    b.cylinder(0.206, 0.05, [0, 0.15, 0], 0xffe3a6, undefined, 36);
+  },
+  bandage(b) {
+    b.cylinder(0.17, 0.24, [0, 0.17, 0], 0xfdfaf2, [HALF_PI, 0, 0], 36);
+    b.cylinder(0.055, 0.25, [0, 0.17, 0], 0xd8d2c4, [HALF_PI, 0, 0], 20);
+    b.box([0.3, 0.02, 0.24], [0.16, 0.01, 0], 0xfdfaf2);
+    b.box([0.1, 0.03, 0.01], [0, 0.345, 0.06], 0xe2554c);
+  },
+  medkit(b) {
+    b.box([0.56, 0.36, 0.2], [0, 0.18, 0], 0xf5f1e8, undefined, 0.05);
+    b.box([0.2, 0.06, 0.03], [0, 0.18, 0.1], 0xe2554c);
+    b.box([0.06, 0.2, 0.03], [0, 0.18, 0.1], 0xe2554c);
+    b.add(new THREE.TorusGeometry(0.08, 0.018, 10, 24, Math.PI), transform(0, 0.36, 0), 0xb9b3a6);
+  },
+  coal(b) {
+    b.box([0.42, 0.03, 0.24], [0, 0.02, 0], 0xf3efe4);
+    for (let i = 0; i < 10; i++) {
+      b.cylinder(0.035, 0.03, [-0.15 + (i % 5) * 0.075, 0.05, i < 5 ? -0.05 : 0.05], 0x3d4045, undefined, 18);
+    }
+  },
+  matches(b) {
+    b.box([0.34, 0.09, 0.22], [0, 0.05, 0], 0xf0c25e);
+    b.box([0.345, 0.05, 0.225], [0, 0.05, 0], 0x8c5a43);
+    for (let i = 0; i < 4; i++) {
+      const z = -0.08 + i * 0.05;
+      b.box([0.2, 0.014, 0.014], [0.22 + i * 0.012, 0.11, z], 0xf2d9a8, [0, i * 0.12 - 0.2, 0]);
+      b.ball(0.016, [0.33 + i * 0.012, 0.11, z + 0.01 - i * 0.012], 0xdf5548);
+    }
+  },
+  stick(b) {
+    for (let i = 0; i < 6; i++) {
+      b.cylinder(
+        [0.022, 0.03], 0.7, [0, 0.05 + (i > 2 ? 0.05 : 0), (i % 3) * 0.055 - 0.055], i % 2 ? 0x9b7657 : 0x85634a,
+        [0, hash2(i, 9) * 0.3 - 0.15, HALF_PI], 10,
+      );
+    }
+    b.cylinder(0.075, 0.05, [0, 0.07, 0], 0xe6c893, [0, 0, HALF_PI], 20);
+  },
+};
+
+const ready = new Map<SupplyId, THREE.BufferGeometry>();
+
+/** Геометрия общая для всех одинаковых предметов, уничтожать её нельзя. */
+export function supplyModel(id: SupplyId): THREE.BufferGeometry {
+  let geometry = ready.get(id);
+  if (!geometry) {
+    const builder = new ModelBuilder();
+    build[id](builder);
+    geometry = builder.build();
+    ready.set(id, geometry);
+  }
+  return geometry;
+}

@@ -1,3 +1,4 @@
+import BackpackIcon from '@mui/icons-material/Backpack';
 import MenuBookIcon from '@mui/icons-material/MenuBook';
 import PauseIcon from '@mui/icons-material/Pause';
 import Box from '@mui/material/Box';
@@ -16,6 +17,7 @@ import { Crosshair } from './Crosshair.tsx';
 import { GoalMarker } from './GoalMarker.tsx';
 import { Minimap } from './Minimap.tsx';
 import { TouchControls } from './TouchControls.tsx';
+import { Blackout, VitalAlerts, Vitals, WeakVignette } from './Vitals.tsx';
 import { useAnimatedNumber } from './useAnimatedNumber.ts';
 
 /** Телефон, повёрнутый набок: места по высоте мало. */
@@ -38,8 +40,12 @@ export function Hud() {
           left: 'calc(12px + env(safe-area-inset-left, 0px))',
         }}
       >
-        <Stack spacing={1} sx={{ width: 'min(290px, calc(100vw - 150px))', alignItems: 'flex-start' }}>
-          <Money />
+        <Stack spacing={1} sx={{ width: 'min(290px, calc(100vw - 175px))', alignItems: 'flex-start' }}>
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+            <Money />
+            <VitalAlerts />
+          </Stack>
+          <Vitals />
           {touch && <Bars vertical />}
           <Goal />
         </Stack>
@@ -51,6 +57,7 @@ export function Hud() {
             direction="row" spacing={1}
             sx={{ [LOW_SCREEN]: { position: 'absolute', top: 0, right: 100, m: '0 !important' } }}
           >
+            <HudButton label="Рюкзак" onClick={() => openDialog('backpack')}><BackpackIcon /></HudButton>
             <HudButton label="Журнал" onClick={() => openDialog('journal')}><MenuBookIcon /></HudButton>
             <HudButton label="Пауза" onClick={pause}><PauseIcon /></HudButton>
           </Stack>
@@ -69,6 +76,8 @@ export function Hud() {
       <Toasts />
       <Banner />
       <Hurt />
+      <WeakVignette />
+      <Blackout />
     </>
   );
 }

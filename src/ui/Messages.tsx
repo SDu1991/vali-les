@@ -25,7 +25,7 @@ export function Toasts() {
       sx={{
         position: 'fixed', left: '50%', top: '13%', transform: 'translateX(-50%)',
         width: 'min(88vw, 460px)', alignItems: 'center', pointerEvents: 'none',
-        '@media (orientation: portrait)': touch ? { top: 280 } : {},
+        '@media (orientation: portrait)': touch ? { top: 345 } : {},
       }}
     >
       {toasts.map((toast) => (

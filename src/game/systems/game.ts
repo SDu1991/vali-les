@@ -18,6 +18,9 @@ import { player, resetPlayer, settleCamera, updateLook, updateWalking } from './
 import { parkQuad, quad, updateDriving } from './quad.ts';
 import { commit, isSawInHands, session } from './session.ts';
 import { fixTool, hands, refreshHands, switchTool, updateCuttingTrees, updateTool } from './toolUse.ts';
+import {
+  drinkFlask, eatBest, healBest, resetSurvival, updateSurvival,
+} from './survival.ts';
 import { currentZone, updateZone } from './zones.ts';
 
 /** Главный файл движка: запуск, пауза, окна и порядок обновления систем. */
@@ -57,6 +60,7 @@ export function updateGame(dt: number): void {
     if (quad.riding) updateDriving(dt);
     else updateWalking(dt);
     settleCamera(dt);
+    updateSurvival(dt);
     updateTool(dt);
     updateLoose(dt);
     updateAnimals(dt);
@@ -128,15 +132,22 @@ export function toggleSound(): void {
   commit();
 }
 
+export function toggleSurvival(): void {
+  session.save.survival = !session.save.survival;
+  resetSurvival();
+  commit();
+}
+
 /** Стирает сохранение и заново выращивает лес. */
 export function restart(): void {
-  const save = { ...createNewSave(), muted: session.save.muted };
+  const save = { ...createNewSave(), muted: session.save.muted, survival: session.save.survival };
   session.save = save;
   clearPending();
   clearWorld();
   regrowForest();
   resetPlayer();
   returnAnimalsHome();
+  resetSurvival();
   quad.riding = false;
   currentZone.index = 0;
   hands.target = null;
@@ -150,7 +161,7 @@ export function runAction(): void {
   guide.action?.run();
 }
 
-const DIALOG_KEYS: Partial<Record<string, DialogId>> = { KeyM: 'map', KeyJ: 'journal' };
+const DIALOG_KEYS: Partial<Record<string, DialogId>> = { KeyM: 'map', KeyJ: 'journal', KeyI: 'backpack', Tab: 'backpack' };
 
 export function handleKey(code: string): void {
   const { screen, dialog } = useGameStore.getState();
@@ -165,6 +176,9 @@ export function handleKey(code: string): void {
   else if (code === 'KeyE' || code === 'KeyF') runAction();
   else if (code === 'KeyQ') switchTool();
   else if (code === 'KeyR') fixTool();
+  else if (code === 'Digit1') eatBest();
+  else if (code === 'Digit2') drinkFlask();
+  else if (code === 'Digit3') healBest();
   else if (code === 'KeyP' || code === 'Escape') pause();
 }
 

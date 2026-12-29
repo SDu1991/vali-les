@@ -28,6 +28,8 @@ export const player = {
   knockX: 0, knockZ: 0,
   speed: 0,
   sprinting: false,
+  /** Выдохся: бежать нельзя, пока не отдохнёт. */
+  exhausted: false,
   /** Пройденный путь: по нему качаются камера и руки. */
   walked: 0,
   /** Тряска и наклон камеры, затухают сами. */
@@ -142,7 +144,8 @@ export function updateWalking(dt: number): void {
   const inWater = groundHeight(player.x, player.z) < WATER_LEVEL - 0.05;
   const load = cargoWeight(inventory) / BAGS[bag]!.capacity;
   const joystickFull = Math.hypot(input.joystick.x, input.joystick.y) > 0.93;
-  player.sprinting = input.keys.has('ShiftLeft') || input.keys.has('ShiftRight') || joystickFull;
+  player.sprinting =
+    !player.exhausted && (input.keys.has('ShiftLeft') || input.keys.has('ShiftRight') || joystickFull);
   const speed =
     (player.sprinting ? 9.4 : 6.3) *
     (gear.boots2 ? 1.3 : gear.boots1 ? 1.15 : 1) *

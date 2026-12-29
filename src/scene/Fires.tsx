@@ -2,15 +2,17 @@ import { useFrame } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
 import {
   AddEquation, AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CircleGeometry, CustomBlending, Group,
-  InstancedBufferAttribute, InstancedBufferGeometry, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, ShaderMaterial,
+  InstancedBufferAttribute, InstancedBufferGeometry, Mesh, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, ShaderMaterial,
 } from 'three';
+import { ROAST } from '../data/survival.ts';
 import { clock } from '../game/core/clock.ts';
 import { solidMaterial } from '../game/models/materials.ts';
 import { QUICK_NOISE, noiseUniform } from '../game/models/noiseTexture.ts';
+import { supplyModel } from '../game/models/supplyModels.ts';
 import { makeCampfire } from '../game/models/yardModel.ts';
 import { fireStrength, yardFire } from '../game/systems/fires.ts';
 import { useGameStore } from '../store/gameStore.ts';
-import { useWorldStore, type Campfire } from '../store/worldStore.ts';
+import { useWorldStore, type Campfire, type Roast } from '../store/worldStore.ts';
 
 /** Высота и ширина коробки, внутри которой горит пламя, м. */
 const FLAME = { width: 1.9, height: 2.7 };
@@ -305,13 +307,36 @@ export function Smoke({ position, rise, strength }: SmokeProps) {
   );
 }
 
+/** Мясо на вертеле: румянится, а потом чернеет. */
+function RoastView({ roast }: { roast: Roast }) {
+  const meat = useRef<Mesh>(null!);
+  const { fire, slot } = roast;
+  const angle = slot * (Math.PI / 2) + 0.5;
+  useFrame(() => {
+    const stage = roast.time >= ROAST.burnt ? 'burntMeat' : roast.time >= ROAST.done * 0.7 ? 'friedMeat' : 'rawMeat';
+    meat.current.geometry = supplyModel(stage);
+    meat.current.rotation.x = fire.fuel > 0 ? roast.time * 1.4 : 0;
+  });
+  return (
+    <group
+      position={[fire.x + Math.cos(angle) * 0.42, fire.y + 0.62, fire.z + Math.sin(angle) * 0.42]}
+      rotation-y={-angle} dispose={null}
+    >
+      <mesh material={solidMaterial} geometry={supplyModel('stick')} scale={[1.7, 0.35, 0.25]} position={[0.45, -0.26, 0]} rotation-z={-0.7} />
+      <mesh ref={meat} geometry={supplyModel('rawMeat')} material={solidMaterial} scale={0.62} castShadow />
+    </group>
+  );
+}
+
 /** Все костры: вечный во дворе и разведённые игроком. */
 export function Fires() {
   const campfires = useWorldStore((s) => s.campfires);
+  const roasts = useWorldStore((s) => s.roasts);
   const wood = useMemo(makeCampfire, []);
   return (
     <>
       <Fire fire={yardFire} />
+      {roasts.map((roast) => <RoastView key={roast.id} roast={roast} />)}
       {campfires.map((fire) => (
         <group key={fire.id}>
           <mesh

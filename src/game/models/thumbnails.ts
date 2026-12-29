@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 import { BAGS } from '../../data/gear.ts';
+import { SUPPLIES } from '../../data/survival.ts';
 import { AXES, SAWS } from '../../data/tools.ts';
 import { ANIMAL_MODELS, posedAnimal } from './animalModels.ts';
 import { ModelBuilder, transform } from './ModelBuilder.ts';
 import { glossyMaterial, softLook, solidMaterial } from './materials.ts';
+import { supplyModel } from './supplyModels.ts';
 import { makeAxe, makeSaw } from './toolModels.ts';
 import { WHEEL_POSITIONS, makeQuadBody, makeTrailer, makeWheel } from './vehicleModels.ts';
 
@@ -119,6 +121,24 @@ export function renderThumbnails(): Record<string, string> {
     .box([0.5, 0.1, 0.12], [0, 0.78, 0], 0xf08a7a)
     .cylinder([0.09, 0.12], 0.3, [0.36, 0.7, 0], 0x666a72, [0, 0, -0.5]);
   shoot('canister', mesh(canister.build()), [0.15, 0.6, 0]);
+
+  for (const { id } of SUPPLIES) shoot(id, mesh(supplyModel(id)), [0.45, 0.5, 0]);
+
+  const coat = new ModelBuilder()
+    .box([0.95, 1.25, 0.5], [0, 0, 0], 0xc79a6c)
+    .box([0.42, 1, 0.4], [-0.66, 0.08, 0], 0xc79a6c, [0, 0, -0.32])
+    .box([0.42, 1, 0.4], [0.66, 0.08, 0], 0xc79a6c, [0, 0, 0.32])
+    .box([0.2, 1.27, 0.54], [0, 0, 0.01], 0xfaf1df)
+    .box([1.02, 0.2, 0.58], [0, -0.6, 0], 0xfaf1df)
+    .add(new THREE.TorusGeometry(0.3, 0.13, 14, 32), transform(0, 0.64, 0, Math.PI / 2), 0xfaf1df);
+  shoot('coat', mesh(coat.build()), [0.12, 0.45, 0]);
+
+  const flask = new ModelBuilder()
+    .ball(0.6, [0, 0, 0], 0x8aa98a, [1, 1.1, 0.42])
+    .cylinder(0.14, 0.3, [0, 0.72, 0], 0xc3ccd0)
+    .cylinder(0.17, 0.14, [0, 0.9, 0], 0x5f6a72)
+    .add(new THREE.TorusGeometry(0.63, 0.045, 12, 48), transform(0, 0, 0, 0, 0, 0, new THREE.Vector3(1, 1.1, 1)), 0x8c6a4f);
+  shoot('flask', mesh(flask.build()), [0.1, 0.5, 0]);
 
   ANIMAL_MODELS.forEach((model, i) => {
     shoot(`animal${i}`, posedAnimal(model, solidMaterial), [0.12, -0.75 + Math.PI, 0]);

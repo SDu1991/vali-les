@@ -36,6 +36,7 @@ function AnimalView({ animal, model }: { animal: Animal; model: AnimalModel }) {
     root.current.position.set(animal.x, animal.y, animal.z);
     root.current.rotation.set(slope(animal), animal.yaw, 0, 'YXZ');
     animate(animal, model, frame.current, head.current, tail.current, legs.current);
+    actionPose(animal, frame.current, head.current, legs.current);
     if (shadow.current === animal.near) return;
     shadow.current = animal.near;
     root.current.traverse((part) => (part.castShadow = animal.near));
@@ -67,6 +68,41 @@ function slope(animal: Animal): number {
   const dz = -Math.cos(animal.yaw) * step;
   const rise = groundHeight(animal.x + dx, animal.z + dz) - groundHeight(animal.x - dx, animal.z - dz);
   return Math.atan2(rise, step * 2) * 0.8;
+}
+
+/** Удар, прыжок и смерть меняют позу всего тела. */
+function actionPose(animal: Animal, frame: Group, head: Mesh, legs: Group): void {
+  const { mood, timer, kind } = animal;
+  const size = 0.4 + kind.radius;
+  if (mood === 'dead') {
+    // Валится на бок и чуть подпрыгивает от земли.
+    const t = Math.min(1, timer / 0.45);
+    const fall = 1 - Math.cos(t * Math.PI * 0.5) + Math.sin(Math.min(1, timer / 0.7) * Math.PI) * 0.06;
+    frame.rotation.set(0, 0, fall * 1.5);
+    frame.position.y = kind.radius * 0.45 * t;
+    head.rotation.x = -0.35 * t;
+    legs.children.forEach((leg, i) => (leg.rotation.x = (i % 2 ? 0.3 : -0.2) * t));
+    return;
+  }
+  if (mood === 'windup') {
+    // Припадает к земле и дрожит от напряжения.
+    const ready = 1 - Math.max(0, timer) / 0.6;
+    frame.position.y -= 0.12 * size * ready;
+    frame.rotation.x = -0.14 * ready + Math.sin(clock.time * 42) * 0.008;
+    head.rotation.x = 0.28 * ready;
+  } else if (mood === 'lunge') {
+    const t = 1 - Math.max(0, timer) / 0.42;
+    frame.position.y += Math.sin(t * Math.PI) * 0.45 * size;
+    frame.rotation.x = 0.35 - t * 0.6;
+    head.rotation.x = 0.35 - t * 0.7;
+    legs.children.forEach((leg, i) => (leg.rotation.x = i < 2 ? 0.9 - t : -0.9 + t));
+  } else if (mood === 'hunt') head.rotation.x = -0.12;
+  // Вздрагивает от удара.
+  const pain = 1 - Math.min(1, (clock.time - animal.hitAt) / 0.28);
+  if (pain > 0) {
+    frame.rotation.z += Math.sin(pain * 9) * 0.16 * pain;
+    frame.scale.set(1 + pain * 0.08, 1 - pain * 0.12, 1 + pain * 0.06);
+  } else frame.scale.setScalar(1);
 }
 
 function animate(

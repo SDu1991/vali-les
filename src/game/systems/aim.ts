@@ -1,12 +1,14 @@
 import { clamp } from '../core/math.ts';
 import { forEachTreeNear, type Tree } from '../world/forest.ts';
 import { world, type CutMark, type LyingTrunk } from '../../store/worldStore.ts';
+import { animals, type Animal } from './animals.ts';
 import { eyePosition, lookDirection } from './player.ts';
 
-/** На что смотрит лесоруб: стоящее дерево или место распила на лежащем стволе. */
+/** На что смотрит лесоруб: стоящее дерево, зверь или место распила на лежащем стволе. */
 export type Target =
   | { kind: 'tree'; species: number; tree: Tree; height: number; angle: number }
-  | { kind: 'mark'; species: number; trunk: LyingTrunk; mark: CutMark };
+  | { kind: 'mark'; species: number; trunk: LyingTrunk; mark: CutMark }
+  | { kind: 'animal'; animal: Animal };
 
 export function findTarget(isSaw: boolean): Target | null {
   const eye = eyePosition();
@@ -56,6 +58,23 @@ export function findTarget(isSaw: boolean): Target | null {
       };
     }
   });
+
+  for (const animal of animals) {
+    if (!animal.active || animal.mood === 'dead' || !animal.kind.health) continue;
+    // Зверь это шар на уровне груди. Он вёртлый, поэтому целиться помогаем.
+    const { radius } = animal.kind;
+    const dx = animal.x - eye.x;
+    const dy = animal.y + radius * 1.3 - eye.y;
+    const dz = animal.z - eye.z;
+    const along = dx * dir.x + dy * dir.y + dz * dir.z;
+    if (along < 0 || along - radius > reach + 0.5) continue;
+    const gap = Math.sqrt(Math.max(0, dx * dx + dy * dy + dz * dz - along * along));
+    // Зверь важнее дерева за ним, поэтому считаем его чуть ближе.
+    if (gap < radius + 0.55 && along - radius - 0.6 < bestDistance) {
+      bestDistance = along - radius - 0.6;
+      best = { kind: 'animal', animal };
+    }
+  }
 
   for (const trunk of world().trunks) {
     // Кратчайшее расстояние между лучом взгляда и осью лежащего ствола.

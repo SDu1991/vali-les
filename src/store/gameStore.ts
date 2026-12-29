@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { VitalId } from '../data/survival.ts';
 import { createNewSave, type SaveData } from './save.ts';
 
 /**
@@ -10,7 +11,7 @@ import { createNewSave, type SaveData } from './save.ts';
  */
 
 export type Screen = 'loading' | 'menu' | 'play' | 'dialog';
-export type DialogId = 'shop' | 'journal' | 'map' | 'orders' | 'ending';
+export type DialogId = 'shop' | 'journal' | 'map' | 'orders' | 'ending' | 'backpack';
 export type ToastKind = 'info' | 'good' | 'warn';
 
 export interface Toast {
@@ -19,9 +20,11 @@ export interface Toast {
   kind: ToastKind;
 }
 
-/** Дерево или место распила под прицелом. */
+/** Дерево, зверь или место распила под прицелом. */
 export interface TargetInfo {
   title: string;
+  /** Подсказка вместо твёрдости и цены. */
+  hint: string | null;
   hardness: number | null;
   price: number | null;
 }
@@ -40,7 +43,17 @@ export interface HudState {
   canFix: boolean;
 }
 
+/** Самочувствие лесоруба, целые числа 0…100. */
+export interface Vitals extends Record<VitalId, number> {
+  bleeding: boolean;
+  poisoned: boolean;
+}
+
 interface GameStore {
+  /** null, если выживание выключено. */
+  vitals: Vitals | null;
+  /** Экран на секунду гаснет: сон или обморок. */
+  blackout: { id: number; text: string } | null;
   screen: Screen;
   dialog: DialogId | null;
   touch: boolean;
@@ -65,6 +78,8 @@ interface GameStore {
 
 export const useGameStore = create<GameStore>()(() => ({
   screen: 'loading',
+  vitals: null,
+  blackout: null,
   dialog: null,
   touch: matchMedia('(pointer: coarse)').matches,
   pointer: 'free',
@@ -107,6 +122,10 @@ export function showToast(text: string, kind: ToastKind = 'info'): void {
 
 export function showBanner(text: string): void {
   useGameStore.setState({ banner: { id: nextId++, text } });
+}
+
+export function showBlackout(text: string): void {
+  useGameStore.setState({ blackout: { id: nextId++, text } });
 }
 
 export function flashHurt(): void {

@@ -1,4 +1,5 @@
 import type { GearId } from '../data/gear.ts';
+import type { SupplyId, VitalId } from '../data/survival.ts';
 
 /** Стопка одинаковых брёвен: штук, общий вес и общая цена. */
 export interface LogStack {
@@ -51,6 +52,19 @@ export interface SaveData {
   dayTime: number;
   finished: boolean;
   muted: boolean;
+  /** Включено ли выживание. Без него нет голода, а хищники не нападают. */
+  survival: boolean;
+  /** Показатели тела, 0…100. */
+  vitals: Record<VitalId, number>;
+  /** Сколько ещё секунд идёт кровь и действует отравление. */
+  bleeding: number;
+  poison: number;
+  supplies: Partial<Record<SupplyId, number>>;
+  flask: { sips: number; dirty: boolean };
+  /** Сколько зверей каждого вида добыто. */
+  hunted: Record<number, number>;
+  /** Сколько раз Степаныч тащил игрока домой. */
+  fainted: number;
 }
 
 export function createNewSave(): SaveData {
@@ -79,6 +93,14 @@ export function createNewSave(): SaveData {
     dayTime: 0.1,
     finished: false,
     muted: false,
+    survival: true,
+    vitals: { health: 100, food: 85, water: 85, stamina: 100, warmth: 100 },
+    bleeding: 0,
+    poison: 0,
+    supplies: { bread: 2, bandage: 1, matches: 3 },
+    flask: { sips: 3, dirty: false },
+    hunted: {},
+    fainted: 0,
   };
 }
 

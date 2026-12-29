@@ -41,7 +41,7 @@ const isMoving = (): boolean => {
   return (
     falling.length > 0 || flying.length > 0 || quad.riding || cutting.some((c) => c.shake > 0) ||
     loose.some((item) => item.age < 3 || item.content.kind !== 'log') ||
-    animals.some((a) => a.near && a.speed > 0.05)
+    animals.some((a) => a.near && (a.speed > 0.05 || a.mood === 'dead'))
   );
 };
 

@@ -16,7 +16,7 @@ export const BAGS: Bag[] = [
 ];
 
 export type GearId =
-  | 'boots1' | 'boots2' | 'stone' | 'lamp' | 'canister' | 'quad' | 'bigTrailer';
+  | 'boots1' | 'boots2' | 'stone' | 'lamp' | 'canister' | 'quad' | 'bigTrailer' | 'coat' | 'flask';
 
 export interface Gear {
   id: GearId;
@@ -30,6 +30,8 @@ export interface Gear {
 export const GEAR: Gear[] = [
   { id: 'boots1', name: 'Крепкие сапоги', price: 160, description: 'Ходишь и бегаешь на 15% быстрее.' },
   { id: 'stone', name: 'Точильный камень', price: 120, description: 'Точи топор прямо в лесу.' },
+  { id: 'flask', name: 'Большая фляга', price: 85, description: 'Шесть глотков вместо трёх.' },
+  { id: 'coat', name: 'Тулуп', price: 210, description: 'На севере и ночью мёрзнешь гораздо медленнее.' },
   { id: 'lamp', name: 'Налобный фонарь', price: 60, description: 'Светит сам, как только стемнеет.' },
   {
     id: 'canister', name: 'Канистра', price: 480,

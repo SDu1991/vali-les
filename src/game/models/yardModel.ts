@@ -147,6 +147,28 @@ function buildCampfire(b: ModelBuilder): void {
   }
 }
 
+/** Колодец: каменное кольцо, ворот с верёвкой, крыша и ведро. */
+function buildWell(b: ModelBuilder): void {
+  const { x, z } = YARD.well;
+  for (let row = 0; row < 3; row++) {
+    for (let i = 0; i < 12; i++) {
+      const a = ((i + (row % 2) / 2) / 12) * TAU;
+      const stone = [0xb9bdb8, 0xa9afae, 0xc7c8c1][(i * 5 + row) % 3]!;
+      b.box([0.36, 0.27, 0.27], [x + Math.cos(a) * 0.72, 0.15 + row * 0.26, z + Math.sin(a) * 0.72], stone, [0, -a + HALF_PI, 0], 0.07);
+    }
+  }
+  b.cylinder(0.6, 0.04, [x, 0.55, z], 0x5f93a8, undefined, 40);
+  for (const dx of [-0.82, 0.82]) b.box([0.13, 2.1, 0.13], [x + dx, 1.05, z], WOOD_DARK);
+  b.cylinder(0.09, 1.7, [x, 1.5, z], WOOD, [0, 0, HALF_PI], 20);
+  b.cylinder(0.12, 0.45, [x, 1.5, z], 0xe5d1a6, [0, 0, HALF_PI], 20);
+  b.box([0.05, 0.3, 0.05], [x + 1, 1.62, z], METAL);
+  b.box([0.2, 0.05, 0.05], [x + 1.1, 1.78, z], METAL);
+  b.cylinder(0.012, 0.42, [x, 1.25, z], 0xe5d1a6, undefined, 8);
+  b.cylinder([0.17, 0.13], 0.28, [x, 0.93, z], 0xb98a62, undefined, 28);
+  b.cylinder(0.175, 0.03, [x, 0.99, z], METAL, undefined, 28);
+  for (const side of [-1, 1]) b.box([2.2, 0.08, 1], [x, 2.28, z + side * 0.4], 0xe8897a, [side * 0.6, 0, 0]);
+}
+
 /** Брёвна вокруг костра, чтобы посидеть, и колода. */
 function buildSeats(b: ModelBuilder): void {
   for (const a of [2.2, 3.9]) {
@@ -179,7 +201,7 @@ function buildFenceAndPosts(): THREE.BufferGeometry[] {
 
 /** Двор из отдельных построек: те, что за спиной, видеокарта не рисует. */
 export function makeYard(): THREE.BufferGeometry[] {
-  const parts = [buildShop, buildSawmill, buildGrindstone, buildFuel, buildCabin, buildOrders, buildCampfire, buildSeats];
+  const parts = [buildShop, buildSawmill, buildGrindstone, buildFuel, buildCabin, buildOrders, buildCampfire, buildSeats, buildWell];
   const single = (build: (b: ModelBuilder) => void): THREE.BufferGeometry => {
     const builder = new ModelBuilder();
     build(builder);

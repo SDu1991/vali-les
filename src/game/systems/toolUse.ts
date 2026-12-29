@@ -9,11 +9,14 @@ import { input } from '../core/input.ts';
 import { randomRange } from '../core/math.ts';
 import { carve, createTrunkCut } from '../models/trunkCut.ts';
 import { touchForest } from '../world/forest.ts';
+import { STAMINA } from '../../data/survival.ts';
 import { findTarget, type Target } from './aim.ts';
 import { buckTrunk, fellTree } from './felling.ts';
+import { hitAnimal } from './animals.ts';
 import { burst } from './particles.ts';
 import { addShake, player } from './player.ts';
 import { quad } from './quad.ts';
+import { spendStamina, swingPace } from './survival.ts';
 import { commit, currentAxe, currentSaw, currentTool, isSawInHands, session } from './session.ts';
 
 /** Состояние рук. По нему scene/Hands.tsx двигает топор и пилу. */
@@ -60,6 +63,7 @@ function useSaw(dt: number): void {
 
   hands.saw = 'cutting';
   save.fuel = Math.max(0, save.fuel - dt);
+  spendStamina(STAMINA.saw * dt);
   addShake(0.05);
   if (Math.random() < dt * 14) sounds.sawBite();
   // Ствол перестраивается около 20 раз в секунду, чаще незачем.
@@ -79,12 +83,18 @@ function useAxe(dt: number): void {
     hands.swing = 0;
     hitDone = false;
   }
-  hands.swing += dt / axe.swingTime;
+  hands.swing += dt / (axe.swingTime * swingPace());
 
   // Лезвие касается дерева чуть позже середины замаха.
   if (hands.swing > 0.52 && !hitDone) {
     hitDone = true;
-    if (hands.target) {
+    spendStamina(STAMINA.chop);
+    if (hands.target?.kind === 'animal') {
+      const { animal } = hands.target;
+      hitAnimal(animal, (axe.power / AXES[0]!.power) * 22 * (0.6 + 0.4 * (save.sharpness / 100)));
+      save.sharpness = Math.max(0, save.sharpness - axe.wear * 0.5);
+      addShake(0.12);
+    } else if (hands.target) {
       const species = SPECIES[hands.target.species]!;
       const sharpness = 0.45 + 0.55 * (save.sharpness / 100);
       if (axe.tier >= species.minTier) sounds.chop(species.hardness);
@@ -116,6 +126,11 @@ function effectiveness(speciesIndex: number): number {
 }
 
 function strike(target: Target, power: number, isSaw: boolean): void {
+  if (target.kind === 'animal') {
+    // Сюда попадает только пила: топор бьёт зверя в useAxe.
+    hitAnimal(target.animal, (60 + 170 * currentSaw()!.power) * sawTime, true);
+    return;
+  }
   const species = SPECIES[target.species]!;
   const depth = (power * effectiveness(target.species)) / species.hardness;
   if (target.kind === 'tree') strikeTree(target, depth, isSaw);

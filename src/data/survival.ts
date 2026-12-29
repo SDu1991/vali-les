@@ -1,0 +1,96 @@
+/** Выживание: припасы и скорость, с которой устаёт, голодает и мёрзнет лесоруб. */
+
+export type SupplyId =
+  | 'berries' | 'mushrooms' | 'toadstool' | 'rawMeat' | 'friedMeat' | 'burntMeat' | 'bread' | 'stew'
+  | 'bandage' | 'medkit' | 'coal' | 'matches' | 'stick';
+
+export type VitalId = 'health' | 'food' | 'water' | 'stamina' | 'warmth';
+
+export interface Supply {
+  id: SupplyId;
+  name: string;
+  description: string;
+  /** Надпись на кнопке. Если её нет, предмет нельзя применить сам по себе. */
+  verb?: string;
+  /** Сколько добавляет к каждому показателю. */
+  gives?: Partial<Record<VitalId, number>>;
+  /** Вероятность отравиться, 0…1. */
+  poison?: number;
+  stopsBleeding?: boolean;
+  curesPoison?: boolean;
+  /** Цена в лавке, €. Без цены предмет можно только найти. */
+  price?: number;
+  /** Сколько штук в одной покупке. */
+  pack?: number;
+}
+
+export const SUPPLIES: Supply[] = [
+  {
+    id: 'berries', name: 'Лесные ягоды', verb: 'Съесть', gives: { food: 5, water: 5 },
+    description: 'Немного еды и немного воды. Растут на кустах с красными точками.',
+  },
+  {
+    id: 'mushrooms', name: 'Белые грибы', verb: 'Съесть', gives: { food: 8 },
+    description: 'Сытные и безопасные. Шляпка коричневая, без точек.',
+  },
+  {
+    id: 'toadstool', name: 'Мухомор', verb: 'Рискнуть', gives: { food: 2 }, poison: 1,
+    description: 'Красный, в белую точку. Дед говорил не трогать, и он был прав.',
+  },
+  {
+    id: 'rawMeat', name: 'Сырое мясо', verb: 'Съесть сырым', gives: { food: 10 }, poison: 0.7,
+    description: 'Лучше пожарить на костре: сырым легко отравиться.',
+  },
+  {
+    id: 'friedMeat', name: 'Жареное мясо', verb: 'Съесть', gives: { food: 42, stamina: 60, health: 14, warmth: 12 },
+    description: 'Горячее, с дымком. Возвращает силы и здоровье.',
+  },
+  {
+    id: 'burntMeat', name: 'Подгоревшее мясо', verb: 'Сгрызть', gives: { food: 12 },
+    description: 'Зазевался у костра. Съедобно, если не смотреть.',
+  },
+  {
+    id: 'bread', name: 'Краюха хлеба', verb: 'Съесть', gives: { food: 22 }, price: 5,
+    description: 'Степаныч печёт сам. Мягкая, если не думать о дате.',
+  },
+  {
+    id: 'stew', name: 'Тушёнка', verb: 'Съесть', gives: { food: 50, stamina: 30 }, price: 16,
+    description: 'Полбанки счастья. Вторая половина тоже.',
+  },
+  {
+    id: 'bandage', name: 'Бинт', verb: 'Перевязать', gives: { health: 12 }, stopsBleeding: true, price: 10,
+    description: 'Останавливает кровь.',
+  },
+  {
+    id: 'medkit', name: 'Аптечка', verb: 'Подлечиться', gives: { health: 70 }, stopsBleeding: true, curesPoison: true, price: 45,
+    description: 'Лечит почти всё, кроме лени.',
+  },
+  {
+    id: 'coal', name: 'Активированный уголь', verb: 'Принять', curesPoison: true, price: 8,
+    description: 'Спасает после мухоморов и болотной воды.',
+  },
+  {
+    id: 'matches', name: 'Спички', price: 6, pack: 5,
+    description: 'Одна спичка и три ветки, и у тебя костёр в любом месте.',
+  },
+  { id: 'stick', name: 'Сухие ветки', description: 'Валяются по всему лесу. Идут в костёр.' },
+];
+
+export const supply = (id: SupplyId): Supply => SUPPLIES.find((s) => s.id === id)!;
+
+/** За сколько секунд показатель падает со 100 до 0, если просто гулять. */
+export const HUNGER_SECONDS = 1500;
+export const THIRST_SECONDS = 1050;
+
+/** Трата сил: бег и пила в секунду, топор за удар. Отдых возвращает силы. */
+export const STAMINA = { sprint: 7, chop: 2.4, saw: 1.6, jump: 4, rest: 13 };
+
+/** Сколько глотков в обычной и большой фляге. Глоток даёт столько воды. */
+export const FLASK_SIPS = { small: 3, big: 6 };
+export const SIP_WATER = 30;
+
+/** Костёр: сколько веток нужно, сколько горит и сколько добавляет каждая ветка, с. */
+export const CAMPFIRE = { sticks: 3, burns: 150, perStick: 55 };
+
+/** Мясо на костре: когда готово и когда сгорит, с. */
+export const ROAST = { done: 10, burnt: 32 };

@@ -77,6 +77,7 @@ export interface LyingTrunk {
 export type LooseContent =
   | { kind: 'log'; species: number; weight: number; price: number }
   | { kind: 'find'; find: number }
+  | { kind: 'meat'; count: number }
   | { kind: 'acorn' };
 
 /** Бревно или находка, которые лежат на земле и ждут, пока их подберут. */
@@ -124,7 +125,18 @@ export interface Campfire {
   fuel: number;
 }
 
+/** Кусок мяса на вертеле у костра. */
+export interface Roast {
+  id: number;
+  fire: Campfire;
+  /** Место вокруг костра, 0…3. */
+  slot: number;
+  /** Сколько секунд жарится. */
+  time: number;
+}
+
 interface WorldStore {
+  roasts: Roast[];
   campfires: Campfire[];
   cutting: CuttingTree[];
   falling: FallingTree[];
@@ -135,7 +147,7 @@ interface WorldStore {
 }
 
 const emptyWorld = (): WorldStore => ({
-  cutting: [], falling: [], trunks: [], loose: [], flying: [], stumps: [], campfires: [],
+  cutting: [], falling: [], trunks: [], loose: [], flying: [], stumps: [], campfires: [], roasts: [],
 });
 
 export const useWorldStore = create<WorldStore>()(emptyWorld);

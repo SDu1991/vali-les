@@ -1,3 +1,4 @@
+import FavoriteIcon from '@mui/icons-material/Favorite';
 import VolumeOffIcon from '@mui/icons-material/VolumeOff';
 import VolumeUpIcon from '@mui/icons-material/VolumeUp';
 import Box from '@mui/material/Box';
@@ -5,18 +6,20 @@ import Button from '@mui/material/Button';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { useEffect, useState } from 'react';
-import { play, restart, toggleSound } from '../game/systems/game.ts';
+import { play, restart, toggleSound, toggleSurvival } from '../game/systems/game.ts';
 import { useGameStore } from '../store/gameStore.ts';
 import { colors } from '../theme.ts';
 
 const CONTROLS = [
   ['WASD', 'ходить'], ['Мышь', 'смотреть'], ['ЛКМ', 'рубить, можно держать'], ['E', 'действие'],
   ['Q', 'топор / пила'], ['R', 'наточить / заправить'], ['Shift', 'бег'], ['Пробел', 'прыжок'],
-  ['M', 'карта'], ['J', 'журнал'], ['Esc', 'пауза'],
+  ['M', 'карта'], ['J', 'журнал'], ['I', 'рюкзак'],
+  ['1', 'поесть'], ['2', 'попить'], ['3', 'лечиться'], ['Esc', 'пауза'],
 ] as const;
 
 export function MainMenu() {
   const touch = useGameStore((s) => s.touch);
+  const survival = useGameStore((s) => s.save.survival);
   const muted = useGameStore((s) => s.save.muted);
   const started = useGameStore((s) => s.save.stats.seconds > 5);
 
@@ -50,6 +53,9 @@ export function MainMenu() {
           sx={secondaryButton}
         >
           {muted ? 'Звук выключен' : 'Звук включён'}
+        </Button>
+        <Button variant="contained" size="large" onClick={toggleSurvival} startIcon={<FavoriteIcon />} sx={secondaryButton}>
+          {survival ? 'Выживание включено' : 'Спокойный режим'}
         </Button>
         {started && <RestartButton />}
       </Stack>

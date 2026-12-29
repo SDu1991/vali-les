@@ -26,7 +26,9 @@ export const fireStrength = (fire: Campfire): number => Math.min(1, Math.max(0, 
 export function updateFires(dt: number): void {
   for (const fire of world().campfires) {
     fire.fuel -= dt;
-    if (fire.fuel <= -40) removeItem('campfires', fire);
+    if (fire.fuel > -40) continue;
+    removeItem('campfires', fire);
+    for (const roast of world().roasts) if (roast.fire === fire) removeItem('roasts', roast);
   }
 }
 

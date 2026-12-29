@@ -1,0 +1,406 @@
+import { Quaternion, Vector3 } from 'three';
+import {
+  CAMPFIRE, FLASK_SIPS, HUNGER_SECONDS, ROAST, SIP_WATER, STAMINA, THIRST_SECONDS, supply,
+  type SupplyId, type VitalId,
+} from '../../data/survival.ts';
+import { ZONE } from '../../data/zones.ts';
+import { flashHurt, showBlackout, showToast, type ToastKind } from '../../store/gameStore.ts';
+import { addItem, newId, removeItem, world, type Campfire, type Roast } from '../../store/worldStore.ts';
+import { sounds } from '../core/audio.ts';
+import { clock } from '../core/clock.ts';
+import { clamp } from '../core/math.ts';
+import { supplyModel } from '../models/supplyModels.ts';
+import { WATER_LEVEL, groundHeight } from '../world/terrain.ts';
+import type { Plant } from '../world/undergrowth.ts';
+import { pickPlant } from '../world/undergrowth.ts';
+import { YARD } from '../world/yard.ts';
+import { returnAnimalsHome } from './animals.ts';
+import { daylight } from './daylight.ts';
+import { distanceToFire } from './fires.ts';
+import { launch } from './logs.ts';
+import { burst } from './particles.ts';
+import { addShake, player, resetPlayer } from './player.ts';
+import { quad } from './quad.ts';
+import { commit, isSawInHands, session } from './session.ts';
+import { currentZone } from './zones.ts';
+
+/** Тело лесоруба: голод, жажда, силы, тепло, раны, еда и костры. */
+
+export const isSurvivalOn = (): boolean => session.save.survival;
+
+export function change(vital: VitalId, amount: number): void {
+  const { vitals } = session.save;
+  vitals[vital] = clamp(vitals[vital] + amount, 0, 100);
+}
+
+/** Тратит силы. На нуле лесоруб выдыхается и не бежит, пока не отдышится. */
+export function spendStamina(amount: number): void {
+  if (!isSurvivalOn()) return;
+  change('stamina', -amount);
+  tired = 0.8;
+  if (session.save.vitals.stamina <= 0) player.exhausted = true;
+}
+
+/** Сколько ещё секунд силы не восстанавливаются после нагрузки. */
+let tired = 0;
+/** Чтобы не считать каждый кадр, раны и голод бьют по здоровью раз в секунду. */
+let untilPulse = 1;
+const warned = new Map<string, number>();
+
+function warnOnce(key: string, text: string, every: number, kind: ToastKind = 'warn'): void {
+  if (clock.time - (warned.get(key) ?? -999) < every) return;
+  warned.set(key, clock.time);
+  showToast(text, kind);
+}
+
+export function resetSurvival(): void {
+  warned.clear();
+  player.exhausted = false;
+  tired = 0;
+}
+
+export function updateSurvival(dt: number): void {
+  updateRoasts(dt);
+  if (!isSurvivalOn()) return;
+  const { save } = session;
+  const { vitals } = save;
+  const running = player.sprinting && player.speed > 5 && !quad.riding;
+
+  change('food', (-100 / HUNGER_SECONDS) * (running ? 1.7 : 1) * dt);
+  change('water', (-100 / THIRST_SECONDS) * (running ? 2 : 1) * dt);
+  if (running) spendStamina(STAMINA.sprint * dt);
+  tired = Math.max(0, tired - dt);
+  if (!tired) {
+    // Голодный лесоруб отдыхает дольше.
+    const fed = 0.45 + 0.55 * Math.min(1, Math.min(vitals.food, vitals.water) / 35);
+    change('stamina', STAMINA.rest * fed * dt);
+    if (vitals.stamina > 25) player.exhausted = false;
+  }
+  updateWarmth(dt);
+
+  untilPulse -= dt;
+  if (untilPulse <= 0) {
+    untilPulse = 1;
+    pulse();
+  }
+}
+
+/** К какой температуре тянется тело: 100 тепло, ниже 25 опасно. */
+function comfort(): number {
+  let value = currentZone.index === ZONE.north ? 48 - daylight.night * 34 : 100 - daylight.night * 38;
+  if (session.save.gear.coat) value += 36;
+  if (groundHeight(player.x, player.z) < WATER_LEVEL - 0.05 && !quad.riding) value -= 30;
+  if (distanceToFire() < 6.5) value = 100;
+  return clamp(value, 0, 100);
+}
+
+function updateWarmth(dt: number): void {
+  const { warmth } = session.save.vitals;
+  const goal = comfort();
+  // У костра греемся быстро, остываем медленно.
+  change('warmth', goal > warmth ? Math.min(goal - warmth, 7 * dt) : -Math.min(warmth - goal, 0.42 * dt));
+}
+
+/** Раз в секунду: последствия голода, ран и холода или, наоборот, заживление. */
+function pulse(): void {
+  const { save } = session;
+  const { vitals } = save;
+  let harm = 0;
+  if (vitals.food <= 0) harm += 0.5;
+  if (vitals.water <= 0) harm += 0.8;
+  if (vitals.warmth < 20) harm += 0.7;
+  if (save.bleeding > 0) {
+    save.bleeding--;
+    harm += 0.7;
+    burst(player.x, player.y + 0.6, player.z, { count: 1, color: 0xe2675c, size: 0.03, speed: 0.4, life: 0.6 });
+  }
+  if (save.poison > 0) {
+    save.poison--;
+    harm += 0.6;
+    player.roll += Math.sin(clock.time) * 0.05;
+  }
+  if (harm) change('health', -harm);
+  else if (vitals.food > 30 && vitals.water > 30) change('health', 0.45);
+
+  if (vitals.water < 22) warnOnce('water', 'Хочется пить. Вода есть в колодце во дворе и в болоте', 70);
+  if (vitals.food < 22) warnOnce('food', 'Живот урчит. Поищи ягоды и грибы или загляни в рюкзак', 70);
+  if (vitals.warmth < 30) warnOnce('cold', 'Холодно! Согрейся у костра', 45);
+  if (player.exhausted) warnOnce('tired', 'Выдохся. Отдышись пару секунд', 25);
+  if (vitals.health < 28) warnOnce('health', 'Тебе плохо! Поешь, перевяжись или иди в избу', 30);
+  if (vitals.health <= 0) faint();
+}
+
+/** Урон от зверя или упавшего дерева. */
+export function hurtPlayer(amount: number, from: { x: number; z: number } | null, bleed = 0): void {
+  flashHurt();
+  sounds.hurt();
+  addShake(0.55);
+  if (from) {
+    const distance = Math.hypot(player.x - from.x, player.z - from.z) || 1;
+    player.knockX += ((player.x - from.x) / distance) * 4.5;
+    player.knockZ += ((player.z - from.z) / distance) * 4.5;
+    // Голова дёргается в сторону от удара.
+    const side = Math.sin(player.yaw - Math.atan2(from.x - player.x, from.z - player.z));
+    player.roll += clamp(side, -1, 1) * 0.12;
+    player.pitch += 0.03;
+  }
+  if (!isSurvivalOn()) return;
+  change('health', -amount);
+  if (bleed && Math.random() < bleed) {
+    session.save.bleeding = Math.max(session.save.bleeding, 25);
+    showToast('Рана кровоточит. Нужен бинт (клавиша 3 или рюкзак)', 'warn');
+  }
+  if (session.save.vitals.health <= 0) faint();
+}
+
+/** Силы кончились: Степаныч находит лесоруба и тащит в избу. */
+function faint(): void {
+  const { save } = session;
+  const fee = Math.min(300, Math.round(save.money * 0.1));
+  save.money -= fee;
+  save.bleeding = 0;
+  save.poison = 0;
+  save.fainted++;
+  Object.assign(save.vitals, {
+    health: 60, stamina: 70, warmth: 90,
+    food: Math.max(45, save.vitals.food), water: Math.max(45, save.vitals.water),
+  });
+  quad.riding = false;
+  resetSurvival();
+  returnAnimalsHome();
+  resetPlayer(YARD.cabin.x + 5.4, YARD.cabin.z + 1, -Math.PI / 2);
+  showBlackout('Темнота…');
+  showToast(
+    fee ? `Степаныч дотащил тебя до избы. За хлопоты взял ${fee} €` : 'Степаныч дотащил тебя до избы. С пустого кармана денег не взял',
+    'warn',
+  );
+  commit();
+}
+
+export function sleep(): void {
+  const { save } = session;
+  save.dayTime = 0.03;
+  if (isSurvivalOn()) {
+    change('health', 45);
+    change('stamina', 100);
+    change('warmth', 100);
+    change('food', -14);
+    change('water', -16);
+  }
+  showBlackout('Доброе утро!');
+  commit();
+}
+
+/* ---------- Припасы ---------- */
+
+export const countOf = (id: SupplyId): number => session.save.supplies[id] ?? 0;
+
+export function addSupply(id: SupplyId, count: number): void {
+  const left = countOf(id) + count;
+  if (left > 0) session.save.supplies[id] = left;
+  else delete session.save.supplies[id];
+}
+
+/** Съесть, перевязать, принять: всё, что можно сделать с предметом из рюкзака. */
+export function useSupply(id: SupplyId): void {
+  const item = supply(id);
+  if (!item.verb || !countOf(id)) return;
+  const { save } = session;
+  addSupply(id, -1);
+  for (const [vital, amount] of Object.entries(item.gives ?? {})) change(vital as VitalId, amount);
+  if (item.stopsBleeding) save.bleeding = 0;
+  if (item.curesPoison) save.poison = 0;
+  if (item.gives?.food) sounds.eat();
+  else sounds.rustle();
+  if (item.poison && Math.random() < item.poison) poison(id === 'toadstool' ? 50 : 30);
+  else showToast(`${item.name}: ${effectText(id)}`, 'good');
+  commit();
+}
+
+function poison(seconds: number): void {
+  session.save.poison = Math.max(session.save.poison, seconds);
+  showToast('Мутит… Кажется, это было лишнее. Поможет активированный уголь', 'warn');
+}
+
+const VITAL_NAMES: Record<VitalId, string> = {
+  health: 'здоровье', food: 'еда', water: 'вода', stamina: 'силы', warmth: 'тепло',
+};
+
+/** «еда +42, силы +60» */
+export function effectText(id: SupplyId): string {
+  const item = supply(id);
+  const parts = Object.entries(item.gives ?? {}).map(([vital, n]) => `${VITAL_NAMES[vital as VitalId]} +${n}`);
+  if (item.stopsBleeding) parts.push('останавливает кровь');
+  if (item.curesPoison) parts.push('снимает отравление');
+  return parts.join(', ');
+}
+
+/** Клавиша 1: съесть самое подходящее. Сырое и ядовитое само не съест. */
+export function eatBest(): void {
+  const order: SupplyId[] = ['friedMeat', 'bread', 'stew', 'mushrooms', 'berries', 'burntMeat'];
+  const food = order.find((id) => countOf(id));
+  if (food) useSupply(food);
+  else showToast('Еды нет. Ягоды и грибы растут в лесу, хлеб есть в лавке');
+}
+
+/** Клавиша 3: перевязаться или принять уголь, смотря что болит. */
+export function healBest(): void {
+  const { save } = session;
+  const order: SupplyId[] = save.poison && !save.bleeding ? ['coal', 'medkit'] : ['bandage', 'medkit'];
+  const cure = order.find((id) => countOf(id));
+  if (cure) useSupply(cure);
+  else showToast('Лечиться нечем. Бинты продаются в лавке', 'warn');
+}
+
+/** Собирает ягоды, гриб или ветки. Они летят в рюкзак. */
+const HARVEST: Partial<Record<Plant['name'], [id: SupplyId, count: number]>> = {
+  berries: ['berries', 3], mushrooms: ['mushrooms', 2], toadstools: ['toadstool', 1], sticks: ['stick', 2],
+};
+
+export function harvest(plant: Plant): void {
+  const loot = HARVEST[plant.name];
+  if (!loot) return;
+  const [id, count] = loot;
+  pickPlant(plant);
+  sounds.rustle();
+  addSupply(id, count);
+  flyToBackpack(id, new Vector3(plant.x, plant.y + 0.4, plant.z));
+  showToast(`${supply(id).name}: +${count}`);
+  commit();
+}
+
+export function flyToBackpack(id: SupplyId, from: Vector3): void {
+  const backpack = new Vector3();
+  launch({
+    geometry: supplyModel(id), sharedGeometry: true, quaternion: new Quaternion(), from,
+    target: () => backpack.set(player.x, player.y + 1, player.z), delay: 0, duration: 0.35, onArrive: () => {},
+  });
+}
+
+/* ---------- Вода ---------- */
+
+export const flaskSize = (): number => (session.save.gear.flask ? FLASK_SIPS.big : FLASK_SIPS.small);
+
+export function fillFlask(clean: boolean): void {
+  const { flask } = session.save;
+  // Чистая вода, смешанная с болотной, чистой уже не будет.
+  flask.dirty = !clean || (flask.dirty && flask.sips > 0);
+  flask.sips = flaskSize();
+  sounds.pour();
+  showToast(clean ? 'Фляга полная' : 'Набрал болотной воды. Вскипяти её на костре', clean ? 'good' : 'info');
+  commit();
+}
+
+export function boilFlask(): void {
+  session.save.flask.dirty = false;
+  sounds.pour();
+  showToast('Вода вскипела, теперь её можно пить', 'good');
+  commit();
+}
+
+export function drinkFlask(): void {
+  const { flask } = session.save;
+  if (!flask.sips) {
+    showToast('Фляга пуста. Колодец стоит во дворе', 'warn');
+    return;
+  }
+  flask.sips--;
+  change('water', SIP_WATER);
+  sounds.drink();
+  if (flask.dirty && Math.random() < 0.45) poison(25);
+  else showToast(`Глоток воды. Осталось: ${flask.sips}`);
+  commit();
+}
+
+export function drinkFromWell(): void {
+  change('water', 100);
+  sounds.drink();
+  showToast('Холодная, аж зубы сводит!', 'good');
+  const { flask } = session.save;
+  flask.dirty = false;
+  flask.sips = flaskSize();
+  commit();
+}
+
+/* ---------- Костёр и готовка ---------- */
+
+/** Почему нельзя развести костёр, или null, если всё готово. */
+export function campfireProblem(): string | null {
+  if (!countOf('matches')) return 'Нет спичек';
+  if (countOf('stick') < CAMPFIRE.sticks) return `Нужно веток: ${CAMPFIRE.sticks}`;
+  return null;
+}
+
+export function makeCampfireHere(): void {
+  const problem = campfireProblem();
+  if (problem) {
+    showToast(problem, 'warn');
+    return;
+  }
+  const x = player.x - Math.sin(player.yaw) * 1.9;
+  const z = player.z - Math.cos(player.yaw) * 1.9;
+  const y = groundHeight(x, z);
+  if (y < WATER_LEVEL + 0.05) {
+    showToast('В воде костёр не разжечь', 'warn');
+    return;
+  }
+  addSupply('matches', -1);
+  addSupply('stick', -CAMPFIRE.sticks);
+  addItem('campfires', { id: newId(), x, y, z, size: 0.72, fuel: CAMPFIRE.burns });
+  sounds.sizzle({ x, y, z });
+  showToast('Костёр горит. Волки к нему не подойдут', 'good');
+  commit();
+}
+
+export function feedFire(fire: Campfire): void {
+  addSupply('stick', -1);
+  fire.fuel = Math.max(0, fire.fuel) + CAMPFIRE.perStick;
+  sounds.log();
+  burst(fire.x, fire.y + 0.5, fire.z, { count: 10, color: [0xffb25e, 0xff7a3d], size: 0.03, speed: 1.8, direction: [0, 1.6, 0], gravity: -0.3, life: 1 });
+  commit();
+}
+
+const roastsAt = (fire: Campfire): Roast[] => world().roasts.filter((r) => r.fire === fire);
+
+/** Что можно снять с огня: сначала готовое. */
+export const readyRoast = (fire: Campfire): Roast | undefined => roastsAt(fire).find((r) => r.time >= ROAST.done);
+export const canRoast = (fire: Campfire): boolean => countOf('rawMeat') > 0 && roastsAt(fire).length < 4;
+
+export function putRoast(fire: Campfire): void {
+  const taken = roastsAt(fire).map((r) => r.slot);
+  const slot = [0, 1, 2, 3].find((s) => !taken.includes(s));
+  if (slot === undefined) return;
+  addSupply('rawMeat', -1);
+  addItem('roasts', { id: newId(), fire, slot, time: 0 });
+  sounds.sizzle(fire);
+  commit();
+}
+
+export function takeRoast(roast: Roast): void {
+  const id: SupplyId = roast.time >= ROAST.burnt ? 'burntMeat' : 'friedMeat';
+  removeItem('roasts', roast);
+  addSupply(id, 1);
+  flyToBackpack(id, new Vector3(roast.fire.x, roast.fire.y + 0.9, roast.fire.z));
+  sounds.rustle();
+  showToast(id === 'friedMeat' ? 'Жареное мясо! Клавиша 1, чтобы съесть' : 'Пригорело…', id === 'friedMeat' ? 'good' : 'warn');
+  commit();
+}
+
+function updateRoasts(dt: number): void {
+  for (const roast of world().roasts) {
+    if (roast.fire.fuel <= 0) continue;
+    const before = roast.time;
+    roast.time += dt;
+    if (before < ROAST.done && roast.time >= ROAST.done) {
+      sounds.sizzle(roast.fire);
+      if (Math.hypot(roast.fire.x - player.x, roast.fire.z - player.z) < 25) showToast('Мясо готово, снимай!', 'good');
+    }
+    if (Math.random() < dt * 1.5) {
+      burst(roast.fire.x, roast.fire.y + 1.1, roast.fire.z, { count: 1, color: 0xf4f0ea, size: 0.06, speed: 0.4, direction: [0, 1.4, 0], gravity: -0.4, life: 1.2, spread: 0.3 });
+    }
+  }
+}
+
+/** Усталый лесоруб машет топором медленнее. */
+export const swingPace = (): number => (isSurvivalOn() && player.exhausted ? 1.45 : 1);
+export const chopCost = (): number => (isSawInHands() ? STAMINA.saw : STAMINA.chop);

@@ -50,7 +50,7 @@ export function Crosshair() {
             {target.hardness !== null && target.price !== null ? (
               <>твёрдость <b>{decimal(target.hardness)}</b>, бревно <b>{euro(target.price)}</b></>
             ) : (
-              'режь по оранжевой метке'
+              target.hint
             )}
           </Typography>
         </Box>

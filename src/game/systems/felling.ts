@@ -1,7 +1,7 @@
 import { Quaternion, Vector3 } from 'three';
 import { FINDS, FIND_CHANCE } from '../../data/finds.ts';
 import { SP, SPECIES } from '../../data/species.ts';
-import { flashHurt, showBanner, showToast } from '../../store/gameStore.ts';
+import { showBanner, showToast } from '../../store/gameStore.ts';
 import {
   addItem, newId, removeItem, touchList, world,
   type CutMark, type FallingTree, type LyingTrunk, type TrunkLog,
@@ -16,6 +16,7 @@ import { slicePart, thinnestLevel } from '../models/trunkCut.ts';
 import { WATER_LEVEL, groundHeight } from '../world/terrain.ts';
 import { forEachTreeNear, touchForest, type Tree } from '../world/forest.ts';
 import { scareAnimals } from './animals.ts';
+import { hurtPlayer } from './survival.ts';
 import { dropAcorn, dropFind, dropLog } from './logs.ts';
 import { burst } from './particles.ts';
 import { addShake, player } from './player.ts';
@@ -193,7 +194,7 @@ function hitPlayer({ tree, directionX: dx, directionZ: dz }: FallingTree): void 
   player.roll = 0.5 * side;
   addShake(1);
   sounds.bonk();
-  flashHurt();
+  hurtPlayer(32, null);
   showToast('Бревном по шапке! Рубить лучше так, чтобы дерево падало от тебя', 'warn');
 }
 

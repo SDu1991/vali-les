@@ -65,7 +65,7 @@ export function bindInput(
     if (event.repeat) return;
     if (isPlaying()) {
       input.keys.add(event.code);
-      if (['Space', 'ArrowUp', 'ArrowDown'].includes(event.code)) event.preventDefault();
+      if (['Space', 'ArrowUp', 'ArrowDown', 'Tab'].includes(event.code)) event.preventDefault();
     }
     handlers.onKey(event.code);
   }, options);

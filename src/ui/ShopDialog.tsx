@@ -7,6 +7,7 @@ import Typography from '@mui/material/Typography';
 import { useState } from 'react';
 import { BAGS, GEAR, VEHICLES, type Gear } from '../data/gear.ts';
 import { SHOPKEEPER_LINES } from '../data/phrases.ts';
+import { SUPPLIES } from '../data/survival.ts';
 import { AXES, SAWS } from '../data/tools.ts';
 import { euro } from '../format.ts';
 import { pick } from '../game/core/math.ts';
@@ -16,7 +17,7 @@ import { useGameStore } from '../store/gameStore.ts';
 import { CardGrid, Meters, type Meter } from './CardGrid.tsx';
 import { GameDialog, Speech } from './GameDialog.tsx';
 
-const TABS = ['Топоры', 'Бензопилы', 'Снаряжение', 'Техника'];
+const TABS = ['Топоры', 'Бензопилы', 'Снаряжение', 'Припасы', 'Техника'];
 
 interface Product {
   item: ShopItem;
@@ -80,10 +81,19 @@ function bagProducts(save: SaveData): Product[] {
   }];
 }
 
+function supplyProducts(save: SaveData): Product[] {
+  return SUPPLIES.filter((item) => item.price).map((item) => ({
+    item: { kind: 'supply', id: item.id }, image: item.id,
+    name: item.pack ? `${item.name}, ${item.pack} шт.` : item.name,
+    description: `${item.description} В рюкзаке: ${save.supplies[item.id] ?? 0}.`,
+  }));
+}
+
 function productsFor(tab: number, save: SaveData): Product[] {
   if (tab === 0) return axeProducts(save);
   if (tab === 1) return sawProducts(save);
   if (tab === 2) return [...bagProducts(save), ...GEAR.map((g) => gearProduct(g, save))];
+  if (tab === 3) return supplyProducts(save);
   return VEHICLES.map((v) => gearProduct(v, save));
 }
 

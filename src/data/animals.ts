@@ -22,12 +22,26 @@ export interface AnimalKind {
   ground: 'land' | 'shore' | 'water';
   /** Радиус тела, чтобы не проходить сквозь деревья. */
   radius: number;
+  /** Запас здоровья. Без него зверя нельзя ударить: лягушек и ежей не обижаем. */
+  health?: number;
+  /** Сколько кусков мяса. */
+  meat?: number;
+  /**
+   * Как ведёт себя с игроком: hunter нападает сам, guard даёт сдачи и не терпит, когда подходят вплотную.
+   * Без поля зверь мирный и просто убегает.
+   */
+  temper?: 'hunter' | 'guard';
+  /** Урон от одного укуса или удара. */
+  damage?: number;
+  /** С какого расстояния хищник замечает игрока, м. Ночью дальше. */
+  sight?: number;
 }
 
 export const ANIMALS: AnimalKind[] = [
   {
     id: 'hare', name: 'Заяц', gait: 'hop', walkSpeed: 1.6, runSpeed: 9, shyDistance: 9,
     ground: 'land', radius: 0.25, homes: [[ZONE.meadow, 6], [ZONE.north, 4], [ZONE.pines, 3]],
+    health: 20, meat: 1,
     description: 'Замирает столбиком, а потом исчезает быстрее, чем успеешь моргнуть.',
   },
   {
@@ -43,17 +57,20 @@ export const ANIMALS: AnimalKind[] = [
   {
     id: 'fox', name: 'Лиса', gait: 'walk', walkSpeed: 1.5, runSpeed: 7.5, shyDistance: 11,
     ground: 'land', radius: 0.35, homes: [[ZONE.pines, 4], [ZONE.meadow, 2], [ZONE.oaks, 2]],
-    description: 'Делает вид, что просто проходила мимо.',
+    health: 48, meat: 1, temper: 'hunter', damage: 7, sight: 12,
+    description: 'Делает вид, что просто проходила мимо, а потом кусает за сапог.',
   },
   {
     id: 'deer', name: 'Олень', gait: 'walk', walkSpeed: 1.4, runSpeed: 9, shyDistance: 15,
     ground: 'land', radius: 0.55, homes: [[ZONE.oaks, 5], [ZONE.pines, 4]],
+    health: 90, meat: 3,
     description: 'Слышит щелчок бензопилы за версту.',
   },
   {
     id: 'boar', name: 'Кабан', gait: 'walk', walkSpeed: 1.2, runSpeed: 7, shyDistance: 0,
     ground: 'land', radius: 0.5, homes: [[ZONE.oaks, 4], [ZONE.grandpa, 4]],
-    description: 'Ищет жёлуди. Мешать не советуем, но и не обижается.',
+    health: 120, meat: 3, temper: 'guard', damage: 15,
+    description: 'Ищет жёлуди. Подойдёшь вплотную, пойдёт на таран.',
   },
   {
     id: 'frog', name: 'Лягушка', gait: 'hop', walkSpeed: 1.2, runSpeed: 4, shyDistance: 3,
@@ -63,6 +80,7 @@ export const ANIMALS: AnimalKind[] = [
   {
     id: 'duck', name: 'Утка', gait: 'swim', walkSpeed: 0.7, runSpeed: 3, shyDistance: 6,
     ground: 'water', radius: 0.25, homes: [[ZONE.swamp, 9]],
+    health: 15, meat: 1,
     description: 'Спокойна сверху и очень занята снизу.',
   },
   {
@@ -72,17 +90,20 @@ export const ANIMALS: AnimalKind[] = [
   },
   {
     id: 'wolf', name: 'Волк', gait: 'walk', walkSpeed: 1.7, runSpeed: 8.5, shyDistance: 13,
-    ground: 'land', radius: 0.42, homes: [[ZONE.north, 5]],
-    description: 'Держится на расстоянии и думает о своём.',
+    ground: 'land', radius: 0.42, homes: [[ZONE.north, 6], [ZONE.giants, 3], [ZONE.pines, 2], [ZONE.swamp, 2]],
+    health: 85, meat: 2, temper: 'hunter', damage: 12, sight: 21,
+    description: 'Берёт след и нападает, а ночью видит ещё дальше. Боится огня.',
   },
   {
     id: 'bear', name: 'Медведь', gait: 'walk', walkSpeed: 1.1, runSpeed: 6, shyDistance: 0,
     ground: 'land', radius: 0.8, homes: [[ZONE.giants, 4], [ZONE.north, 2]],
-    description: 'Добродушный великан. Пришёл за ягодами, а не за тобой.',
+    health: 260, meat: 5, temper: 'guard', damage: 26,
+    description: 'Пришёл за ягодами, а не за тобой. Не подходи близко и не зли.',
   },
   {
     id: 'moose', name: 'Лось', gait: 'walk', walkSpeed: 1.2, runSpeed: 7, shyDistance: 0,
     ground: 'land', radius: 0.75, homes: [[ZONE.giants, 3], [ZONE.north, 3], [ZONE.swamp, 2]],
+    health: 210, meat: 5, temper: 'guard', damage: 18,
     description: 'Хозяин дороги. Уступи, он тебя видит, просто ему всё равно.',
   },
 ];

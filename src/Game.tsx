@@ -1,5 +1,6 @@
 import { GameCanvas } from './scene/GameCanvas.tsx';
 import { useGameStore } from './store/gameStore.ts';
+import { BackpackDialog } from './ui/BackpackDialog.tsx';
 import { EndingDialog } from './ui/EndingDialog.tsx';
 import { Hud } from './ui/Hud.tsx';
 import { JournalDialog } from './ui/JournalDialog.tsx';
@@ -15,6 +16,7 @@ const DIALOGS = {
   map: MapDialog,
   orders: OrdersDialog,
   ending: EndingDialog,
+  backpack: BackpackDialog,
 };
 
 /** 3D-сцена на фоне и обычный интерфейс React поверх неё. */

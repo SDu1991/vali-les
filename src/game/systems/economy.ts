@@ -2,6 +2,7 @@ import { Quaternion, Vector3 } from 'three';
 import { FINDS } from '../../data/finds.ts';
 import { BAGS, GEAR, VEHICLES, type Gear, type GearId } from '../../data/gear.ts';
 import { SP, SPECIES } from '../../data/species.ts';
+import { supply, type SupplyId } from '../../data/survival.ts';
 import { AXES, SAWS } from '../../data/tools.ts';
 import { ZONES } from '../../data/zones.ts';
 import { euro } from '../../format.ts';
@@ -125,7 +126,8 @@ function createOrder(save: SaveData): Order {
 
 export type ShopItem =
   | { kind: 'axe' | 'saw' | 'bag'; level: number }
-  | { kind: 'gear'; id: GearId };
+  | { kind: 'gear'; id: GearId }
+  | { kind: 'supply'; id: SupplyId };
 
 export const findGear = (id: GearId): Gear => [...GEAR, ...VEHICLES].find((g) => g.id === id)!;
 
@@ -135,6 +137,7 @@ export function itemPrice(item: ShopItem): number {
     case 'saw': return SAWS[item.level - 1]!.price;
     case 'bag': return BAGS[item.level]!.price;
     case 'gear': return findGear(item.id).price;
+    case 'supply': return supply(item.id).price!;
   }
 }
 
@@ -145,6 +148,11 @@ export function buy(item: ShopItem): boolean {
   if (save.money < price) return false;
   save.money -= price;
   sounds.buy();
+  if (item.kind === 'supply') {
+    save.supplies[item.id] = (save.supplies[item.id] ?? 0) + (supply(item.id).pack ?? 1);
+    commit();
+    return true; // Инструмент в руках не изменился.
+  }
   switch (item.kind) {
     case 'axe':
       save.axe = item.level;

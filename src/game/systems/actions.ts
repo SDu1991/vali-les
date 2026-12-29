@@ -2,13 +2,20 @@ import { euro } from '../../format.ts';
 import { showToast } from '../../store/gameStore.ts';
 import { cargoCount } from '../../store/save.ts';
 import { sounds } from '../core/audio.ts';
+import { WATER_LEVEL, groundHeight } from '../world/terrain.ts';
+import { nearestForage } from '../world/undergrowth.ts';
 import { YARD } from '../world/yard.ts';
 import { daylight } from './daylight.ts';
 import { moveToTrailer, refill, refillPrice, saleValue, sellAll } from './economy.ts';
 import { openDialog } from './game.ts';
+import { nearestFire } from './fires.ts';
 import { player } from './player.ts';
 import { dismountQuad, isTrailerAtSawmill, mountQuad, quad, trailerFreeSpace } from './quad.ts';
 import { commit, session } from './session.ts';
+import {
+  boilFlask, canRoast, countOf, drinkFromWell, feedFire, fillFlask, flaskSize, harvest, putRoast, readyRoast, sleep,
+  takeRoast,
+} from './survival.ts';
 
 /** Действие, доступное по клавише E или большой кнопке на экране. */
 export interface Action {
@@ -60,12 +67,10 @@ function walkingActions(): Action[] {
   const price = refillPrice();
   if (price > 0) near(YARD.fuel.x, YARD.fuel.z + 1.5, 4, `Заправиться: ${euro(price)}`, refill);
   if (daylight.night > 0.3) {
-    near(YARD.cabin.x + 4, YARD.cabin.z + 1, 2.8, 'Поспать до утра', () => {
-      save.dayTime = 0.03;
-      showToast('Доброе утро!');
-      commit();
-    });
+    near(YARD.cabin.x + 4, YARD.cabin.z + 1, 2.8, 'Поспать до утра', sleep);
   }
+  fireActions(actions);
+  wildActions(actions);
   if (save.gear.quad) {
     const { x, z } = quad.trailer;
     if (cargoCount(save.inventory) && trailerFreeSpace() > 0) {
@@ -78,4 +83,44 @@ function walkingActions(): Action[] {
     if (distance < 2.8) actions.push({ label: 'Сесть на квадроцикл', distance, run: mountQuad });
   }
   return actions;
+}
+
+/** Готовка и дрова у ближайшего костра. */
+function fireActions(actions: Action[]): void {
+  const { save } = session;
+  const { fire, distance } = nearestFire(player.x, player.z);
+  if (distance > 3.2) return;
+  const add = (label: string, order: number, run: () => void): void => {
+    actions.push({ label, distance: distance * 0.1 + order, run });
+  };
+  const roast = readyRoast(fire);
+  if (roast) add('Снять мясо с огня', 0.1, () => takeRoast(roast));
+  if (fire.fuel > 0) {
+    if (canRoast(fire)) add(`Пожарить мясо (${countOf('rawMeat')})`, 0.4, () => putRoast(fire));
+    if (save.flask.dirty && save.flask.sips) add('Вскипятить воду', 0.6, boilFlask);
+  }
+  if (countOf('stick') && fire.fuel < 90 && fire.fuel > -30) add('Подбросить веток', 0.8, () => feedFire(fire));
+}
+
+const FORAGE_LABELS: Record<string, string> = {
+  berries: 'Собрать ягоды', mushrooms: 'Сорвать грибы', toadstools: 'Сорвать мухомор', sticks: 'Подобрать ветки',
+};
+
+/** Вода и дары леса. */
+function wildActions(actions: Action[]): void {
+  const { survival, flask, vitals } = session.save;
+  if (survival) {
+    const toWell = distanceTo(YARD.well.x, YARD.well.z);
+    if (toWell < 2.7 && (vitals.water < 95 || flask.sips < flaskSize() || flask.dirty)) {
+      actions.push({ label: 'Напиться и набрать воды', distance: toWell, run: drinkFromWell });
+    }
+    if (groundHeight(player.x, player.z) < WATER_LEVEL + 0.06 && flask.sips < flaskSize()) {
+      actions.push({ label: 'Набрать воды во флягу', distance: 2.4, run: () => fillFlask(false) });
+    }
+  }
+  const plant = nearestForage(player.x, player.z, 2);
+  if (plant) {
+    const distance = Math.hypot(plant.x - player.x, plant.z - player.z);
+    actions.push({ label: FORAGE_LABELS[plant.name]!, distance: distance + 0.8, run: () => harvest(plant) });
+  }
 }

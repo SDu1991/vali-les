@@ -89,7 +89,10 @@ function Clouds() {
         const y = randomRange(105, 150);
         const z = Math.sin(angle) * randomRange(170, 380);
         return Array.from({ length: PUFFS }, (_, k) => ({
-          center: x, dx: k * 13 - 20 + randomRange(-4, 4), y: y + randomRange(-2, 3), z: z + randomRange(-6, 6),
+          center: x, y: y + randomRange(-2, 3),
+          // Облако вытянуто поперёк взгляда: из двора его видно сбоку, а не с торца.
+          dx: -Math.sin(angle) * (k * 13 - 20) + randomRange(-4, 4),
+          z: z + Math.cos(angle) * (k * 13 - 20) + randomRange(-4, 4),
           size: randomRange(9, 17),
         }));
       }).flat(),

@@ -17,6 +17,7 @@ import { pickPlant } from '../world/undergrowth.ts';
 import { YARD } from '../world/yard.ts';
 import { returnAnimalsHome } from './animals.ts';
 import { shelter } from './buildings.ts';
+import { currentSeason } from './calendar.ts';
 import { daylight } from './daylight.ts';
 import { startGesture } from './gestures.ts';
 import { distanceToFire } from './fires.ts';
@@ -104,6 +105,7 @@ function comfort(): number {
     // В горах холоднее с каждым метром.
     : currentZone.index === ZONE.mountains ? 84 - Math.max(0, player.y - 12) * 0.9 - daylight.night * 34
     : 100 - daylight.night * 38;
+  value -= currentSeason().chill;
   value += worn('warmth');
   if (waterDepth(player.x, player.z) > 0.05 && !quad.riding) value -= 30;
   // Под крышей тепло, а с закрытой дверью ещё теплее.

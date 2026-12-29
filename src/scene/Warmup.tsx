@@ -2,7 +2,7 @@ import { useThree } from '@react-three/fiber';
 import { useEffect } from 'react';
 import { BoxGeometry, BufferAttribute, Group, InstancedMesh, Mesh } from 'three';
 import {
-  barkMaterial, glossyMaterial, glowMaterial, leafMaterial, solidMaterial, stoneMaterial, swayBarkMaterial,
+  barkMaterial, glossyMaterial, glowMaterial, leafMaterial, outdoorMaterial, solidMaterial, stoneMaterial, swayBarkMaterial,
 } from '../game/models/materials.ts';
 
 /**
@@ -19,7 +19,7 @@ export function Warmup() {
     box.setAttribute('aBark', new BufferAttribute(new Float32Array(count), 1));
     const samples = new Group();
     const materials = [
-      solidMaterial, barkMaterial, swayBarkMaterial, stoneMaterial, leafMaterial, glossyMaterial, glowMaterial,
+      solidMaterial, outdoorMaterial, barkMaterial, swayBarkMaterial, stoneMaterial, leafMaterial, glossyMaterial, glowMaterial,
     ];
     for (const material of materials) {
       for (const receiveShadow of [true, false]) {

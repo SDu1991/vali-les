@@ -5,6 +5,7 @@ import { TAU, approach, clamp, pick, randomRange, seededRandom } from '../core/m
 import {
   PLAY_RADIUS, WATER_LEVEL, distanceToPath, groundHeight, slopeAt, waterDepth, zoneAt,
 } from '../world/terrain.ts';
+import { isWaste } from '../world/plots.ts';
 import { clock } from '../core/clock.ts';
 import { daylight } from './daylight.ts';
 import { distanceToFire, nearestFire } from './fires.ts';
@@ -152,8 +153,10 @@ export function returnAnimalsHome(): void {
 export function updateAnimals(dt: number): void {
   for (const animal of animals) {
     const distance = Math.hypot(animal.x - player.x, animal.z - player.z);
-    animal.active = distance < ACTIVE_DISTANCE;
-    animal.near = distance < 35;
+    // С пустоши звери уходят, но не исчезают на глазах.
+    const gone = isWaste(animal.homeX, animal.homeZ) && animal.mood !== 'dead' && (!animal.active || distance > 42);
+    animal.active = distance < ACTIVE_DISTANCE && !gone;
+    animal.near = animal.active && distance < 35;
     if (animal.mood === 'dead') {
       lieDead(animal, distance, dt);
       continue;

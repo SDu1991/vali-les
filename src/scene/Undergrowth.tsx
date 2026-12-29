@@ -6,7 +6,7 @@ import { UP } from '../game/models/ModelBuilder.ts';
 import { leafMaterial } from '../game/models/materials.ts';
 import { PLANT_MODELS, SIMPLE_PLANT_MODELS } from '../game/models/plantModels.ts';
 import { player } from '../game/systems/player.ts';
-import { PLANTS, PLANT_CELL, isPicked, plantAt, type Plant, type PlantName } from '../game/world/undergrowth.ts';
+import { PLANTS, PLANT_CELL, isBare, isPicked, plantAt, type Plant, type PlantName } from '../game/world/undergrowth.ts';
 import { useGameStore } from '../store/gameStore.ts';
 import { InstanceList } from './instances.ts';
 import { addShadowCaster } from './shadowPass.ts';
@@ -86,7 +86,7 @@ export function Undergrowth() {
       for (let j = -reach; j <= reach; j++) {
         if (i * i + j * j > reach * reach || placed.length >= MAX_PLACED) continue;
         const plant = lookUp(column + i, row + j);
-        if (!plant) continue;
+        if (!plant || isBare(plant)) continue;
         // С обобранного куста пропадают ягоды: рисуем его обычным кустом. Срезанный гриб исчезает.
         let { name: kind, size } = plant;
         if (isPicked(plant.key)) {

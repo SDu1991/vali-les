@@ -23,6 +23,27 @@ export const softLook = {
 
 export const windUniform = { value: 0 };
 
+/** Время года: сколько снега и сколько осеннего золота, 0…1. Меняет systems/calendar.ts. */
+export const seasonLook = { uSnow: { value: 0 }, uAutumn: { value: 0 } };
+
+/** Лиственное дерево узнаём по цвету: в хвое синего больше, чем красного. */
+const LEAF_SEASON = (up: string): string => /* glsl */ `
+    if (uAutumn + uSnow > 0.001) {
+      float tone = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b));
+      float broad = smoothstep(0.02, 0.16, (diffuseColor.r - diffuseColor.b) / max(tone, 0.02));
+      float mood = fract(sin(dot(floor(vWorld.xz / 7.0), vec2(12.99, 78.23))) * 437.58);
+      vec3 gold = tone * mix(vec3(1.15, 0.42, 0.16), vec3(1.2, 0.86, 0.22), mood);
+      diffuseColor.rgb = mix(diffuseColor.rgb, gold, uAutumn * broad * 0.8);
+      // Зимой хвоя держит снег сверху, а листва вся в инее.
+      float cover = smoothstep(-0.15, 0.7, ${up}) * 0.85;
+      cover = max(cover, broad * 0.72);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.92, 0.98) * (0.55 + tone * 0.55), uSnow * cover);
+    }`;
+
+/** Снег на крышах, пнях и камнях: только там, где поверхность смотрит вверх. */
+const TOP_SNOW = /* glsl */ `
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.94, 0.99), uSnow * smoothstep(0.35, 0.7, vWorldNormal.y) * 0.92);`;
+
 interface LookOptions {
   /** Верхушка качается на ветру. */
   sway?: boolean;
@@ -30,6 +51,10 @@ interface LookOptions {
   rim?: number;
   /** Добавочное свечение, например для находок. */
   extraGlow?: number;
+  /** Ложится ли зимой снег на гладкую поверхность: на крыши и траву да, на руки и зверей нет. */
+  snow?: boolean;
+  /** Чем измерить, смотрит ли лист вверх. У далёких деревьев-картинок нормаль своя. */
+  leafUp?: string;
   /** bark: трещины коры и мох; stone: шероховатый камень со мхом; leaf: просвечивающая листва. */
   surface?: 'smooth' | 'bark' | 'stone' | 'leaf';
 }
@@ -102,19 +127,19 @@ const BUMP = /* glsl */ `
 
 /** Добавляет к обычному материалу Three.js свечение, контур, ветер и рельеф. */
 export function withSoftLook<T extends THREE.Material>(material: T, options: LookOptions = {}): T {
-  const { sway = false, rim = 1, extraGlow = 0, surface = 'smooth' } = options;
+  const { sway = false, rim = 1, extraGlow = 0, surface = 'smooth', snow = false, leafUp = 'vWorldNormal.y' } = options;
   const relief = surface === 'bark' || surface === 'stone' ? RELIEF[surface] : null;
   const isLeaf = surface === 'leaf';
-  const needsWorld = relief !== null || isLeaf;
+  const needsWorld = relief !== null || isLeaf || snow;
 
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, softLook, { uTime: windUniform, uNoise: noiseUniform });
+    Object.assign(shader.uniforms, softLook, seasonLook, { uTime: windUniform, uNoise: noiseUniform });
     const varyings = needsWorld ? 'varying vec3 vWorld, vLocal, vWorldNormal; varying float vBark;' : '';
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
         `#include <common>
-        uniform float uGlow, uRim;
+        uniform float uGlow, uRim, uSnow, uAutumn;
         uniform vec3 uRimColor, uSunDirection, uSunColor;
         ${varyings}
         ${relief ? NOISE + QUICK_NOISE : ''}`,
@@ -122,7 +147,8 @@ export function withSoftLook<T extends THREE.Material>(material: T, options: Loo
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-        ${relief ? relief + MOSS : ''}`,
+        ${relief ? relief + MOSS : ''}
+        ${isLeaf ? LEAF_SEASON(leafUp) : relief || snow ? TOP_SNOW : ''}`,
       )
       .replace(
         '#include <normal_fragment_maps>',
@@ -188,7 +214,7 @@ export function withSoftLook<T extends THREE.Material>(material: T, options: Loo
     );
   };
   // Three.js делит готовые шейдеры между материалами, ключ не даёт перепутать варианты.
-  material.customProgramCacheKey = () => `soft-${sway}-${rim}-${extraGlow}-${surface}`;
+  material.customProgramCacheKey = () => `soft-${sway}-${rim}-${extraGlow}-${surface}-${snow}`;
   return material;
 }
 
@@ -198,6 +224,9 @@ const paint = (specular: number, shininess: number): THREE.MeshPhongMaterial =>
 
 /** Дерево, камень, ткань, постройки. */
 export const solidMaterial = withSoftLook(paint(0x2b2a28, 22));
+
+/** То же, но зимой под снегом: постройки, двор, трава. */
+export const outdoorMaterial = withSoftLook(paint(0x2b2a28, 22), { snow: true });
 
 /** Кора: трещины и мох рисует шейдер. Верх дерева качается на ветру. */
 export const barkMaterial = withSoftLook(paint(0x1c1a18, 10), { surface: 'bark', rim: 0.6 });

@@ -8,10 +8,14 @@ import { player } from './player.ts';
 /** Текущая игра. Движок меняет session.save напрямую. */
 export const session: { save: SaveData } = { save: loadSave() };
 
+/** Что сделать перед записью: например, переписать в сохранение пни и саженцы. */
+export const beforeCommit: (() => void)[] = [];
+
 /** Записывает игру в браузер и отдаёт свежий снимок окнам React. */
 export function commit(): void {
   const { save } = session;
   save.player = { x: player.x, z: player.z, yaw: player.yaw };
+  beforeCommit.forEach((prepare) => prepare());
   writeSave(save);
   useGameStore.setState({ save: structuredClone(save) });
 }

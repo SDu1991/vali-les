@@ -56,7 +56,7 @@ function trace(eye: Vector3, dir: Vector3, help: number): Hit {
   }
   const flat = dir.x * dir.x + dir.z * dir.z;
   for (const tree of trees) {
-    if (tree.state === 'down') continue;
+    if (tree.state === 'down' || tree.state === 'sapling') continue;
     const ox = tree.x - eye.x;
     const oz = tree.z - eye.z;
     const along = (ox * dir.x + oz * dir.z) / flat;

@@ -1,10 +1,11 @@
 import { Quaternion, Vector3 } from 'three';
+import { FROST_CRACK_CHANCE } from '../../data/seasons.ts';
 import { FINDS, FIND_CHANCE } from '../../data/finds.ts';
 import { SP, SPECIES } from '../../data/species.ts';
 import { showBanner, showToast } from '../../store/gameStore.ts';
 import {
   addItem, newId, removeItem, touchList, world,
-  type CutMark, type FallingTree, type LyingTrunk, type TrunkLog,
+  type Chain, type CutMark, type FallingTree, type LyingTrunk, type TrunkLog,
 } from '../../store/worldStore.ts';
 import { crashSize, sounds } from '../core/audio.ts';
 import { clock, later } from '../core/clock.ts';
@@ -14,7 +15,12 @@ import { UP } from '../models/ModelBuilder.ts';
 import { trunkRadius, trunkTop } from '../models/treeModels.ts';
 import { slicePart, thinnestLevel } from '../models/trunkCut.ts';
 import { WATER_LEVEL, groundHeight } from '../world/terrain.ts';
-import { forEachTreeNear, touchForest, type Tree } from '../world/forest.ts';
+import type { Tree } from '../world/forest.ts';
+import { euro } from '../../format.ts';
+import { currentSeason, today } from './calendar.ts';
+import { catcherInPath, cuttingOf, fallDirection, isPlayerInPath, treesInPath } from './fellPlan.ts';
+import { grumble, noteDeed } from './neighbours.ts';
+import { maybeFindSapling, regrowStumps, woodsChanged } from './woods.ts';
 import { scareAnimals } from './animals.ts';
 import { hurtPlayer } from './survival.ts';
 import { crushAlong } from './destruction.ts';
@@ -25,13 +31,13 @@ import { quad } from './quad.ts';
 import { commit, session } from './session.ts';
 import { startCutting } from './toolUse.ts';
 
-/** Через сколько секунд на месте пня вырастает новое дерево. */
-const REGROW_SECONDS = 360;
 /** Через сколько пропадает брошенный ствол. */
 const TRUNK_LIFETIME = 900;
 
-/** Отделяет верх от пня и роняет его в сторону (dx, dz). */
-export function fellTree(tree: Tree, dx: number, dz: number): void {
+/** Отделяет верх от пня и роняет его в сторону (dx, dz). chain есть у деревьев, которые свалило домино. */
+export function fellTree(
+  tree: Tree, dx: number, dz: number, chain: Chain = { count: 1, pending: 1, value: 0 },
+): void {
   const cutting = startCutting(tree);
   const { cut } = cutting;
   const species = SPECIES[tree.species]!;
@@ -40,7 +46,8 @@ export function fellTree(tree: Tree, dx: number, dz: number): void {
   const cutHeight = cut.levels[level]!;
 
   tree.state = 'down';
-  addItem('stumps', { tree, geometry: slicePart(tree, cut, 0, level, true, false), cutAt: clock.time });
+  addItem('stumps', { tree, geometry: slicePart(tree, cut, 0, level, true, false), shared: false, cutAt: today() });
+  woodsChanged(tree);
 
   // Куда ляжет ствол: комель рядом с пнём, верхушка в сторону падения по рельефу.
   const length = trunkTop(species) * tree.scale * 0.88 - cutHeight;
@@ -61,7 +68,7 @@ export function fellTree(tree: Tree, dx: number, dz: number): void {
   const start = new Vector3(tree.x, tree.y + cutHeight, tree.z);
 
   addItem('falling', {
-    id: newId(), tree, cutHeight, length, radius, direction, start,
+    id: newId(), chain, tree, cutHeight, length, radius, direction, start,
     geometry: slicePart(tree, cut, level, last, true, true),
     position: start.clone(),
     landing: new Vector3(
@@ -112,7 +119,8 @@ function land(fall: FallingTree): void {
   const distance = Math.hypot(player.x - tree.x, player.z - tree.z);
   sounds.crash(size, { x: landing.x + dx * length * 0.4, y: landing.y, z: landing.z + dz * length * 0.4 });
   addShake(clamp(size * 0.5 * (1 - distance / 60), 0.05, 1));
-  showBanner(size > 1.5 ? 'БАБАХ!' : 'Хрясь!');
+  const catcher = catcherInPath(tree, dx, dz);
+  if (!catcher && fall.chain.count === 1) showBanner(size > 1.5 ? 'БАБАХ!' : 'Хрясь!');
 
   for (let i = 0; i < 7; i++) {
     const at = (length * (i + 0.5)) / 7;
@@ -136,8 +144,12 @@ function land(fall: FallingTree): void {
   crushAlong(tree.x, tree.z, dx, dz, tree.height * 0.9, tree.radius);
   removeItem('falling', fall);
   fall.geometry.dispose();
-  layTrunk(fall);
+  if (catcher) catchTrunk(fall, catcher);
+  else layTrunk(fall);
   countTree(tree);
+  settleChain(fall);
+  maybeFindSapling();
+  grumble();
 
   const middleX = landing.x + dx * length * 0.6;
   const middleZ = landing.z + dz * length * 0.6;
@@ -148,60 +160,90 @@ function land(fall: FallingTree): void {
   commit();
 }
 
-/** Домино: тяжёлый ствол валит деревья потоньше и те, что уже подрублены. */
-function knockNeighbours({ tree, directionX: dx, directionZ: dz }: FallingTree): void {
-  const hits: { tree: Tree; along: number }[] = [];
-  const middleX = tree.x + dx * tree.height * 0.45;
-  const middleZ = tree.z + dz * tree.height * 0.45;
-  forEachTreeNear(middleX, middleZ, tree.height * 0.6, (other) => {
-    if (other.state === 'down' || other === tree || other.species === SP.grandpa) return;
-    const x = other.x - tree.x;
-    const z = other.z - tree.z;
-    const along = x * dx + z * dz;
-    const aside = Math.abs(x * dz - z * dx);
-    if (along < 1 || along > tree.height * 0.85) return;
-    if (aside > tree.radius + other.radius + 0.55) return;
-    const progress = world().cutting.find((c) => c.tree === other)?.cut.progress ?? 0;
-    if (progress > 0.3 || tree.radius > other.radius * 1.7) hits.push({ tree: other, along });
-    else {
-      burst(other.x, other.y + other.height * 0.6, other.z, {
-        count: 6, color: SPECIES[other.species]!.leafColors, size: 0.1, speed: 1, gravity: 1,
-        life: 3, flat: true, spread: 1.4, drag: 0.6,
-      });
-    }
-  });
-  if (!hits.length) return;
-  hits.sort((a, b) => a.along - b.along);
-  const turn = 0.2;
-  const x = dx * Math.cos(turn) - dz * Math.sin(turn);
-  const z = dx * Math.sin(turn) + dz * Math.cos(turn);
-  hits.slice(0, 4).forEach((hit, i) => {
+/** Домино: тяжёлый ствол валит деревья потоньше и любые, у которых готов подпил. */
+function knockNeighbours({ tree, chain, directionX: dx, directionZ: dz }: FallingTree): void {
+  const { falls, shaken } = treesInPath(tree, dx, dz);
+  for (const other of shaken) {
+    burst(other.x, other.y + other.height * 0.6, other.z, {
+      count: 6, color: SPECIES[other.species]!.leafColors, size: 0.1, speed: 1, gravity: 1,
+      life: 3, flat: true, spread: 1.4, drag: 0.6,
+    });
+  }
+  chain.pending += falls.length;
+  falls.forEach((hit, i) => {
     later(0.15 + i * 0.16, () => {
-      if (hit.tree.state !== 'down') fellTree(hit.tree, x, z);
+      if (hit.tree.state === 'down') {
+        chain.pending--; // Его успело свалить другое дерево.
+        closeChain(chain);
+        return;
+      }
+      // С подпилом дерево падает в свою сторону, поэтому домино умеет поворачивать.
+      const cutting = cuttingOf(hit.tree);
+      const turn = 0.2;
+      const { x, z } = cutting?.notched
+        ? fallDirection(cutting)
+        : { x: dx * Math.cos(turn) - dz * Math.sin(turn), z: dx * Math.sin(turn) + dz * Math.cos(turn) };
+      chain.count++;
+      showBanner(`Домино ×${chain.count}!`);
+      fellTree(hit.tree, x, z, chain);
     });
   });
-  later(0.5, () => showBanner('Домино!'));
+}
+
+/** Доля цены всех брёвен, которую домино добавляет за каждое дерево после первого. */
+const DOMINO_BONUS = 0.08;
+
+function settleChain({ chain, tree }: FallingTree): void {
+  const { logPrice, logCount } = SPECIES[tree.species]!;
+  chain.value += logPrice * logCount * tree.scale ** 2;
+  chain.pending--;
+  closeChain(chain);
+}
+
+/** Последнее дерево цепочки легло: считаем премию. */
+function closeChain(chain: Chain): void {
+  if (chain.pending > 0 || chain.count < 2) return;
+  const { save } = session;
+  const bonus = Math.max(3, Math.round(chain.value * DOMINO_BONUS * Math.min(10, chain.count - 1)));
+  const record = chain.count > save.skill.domino;
+  if (record) save.skill.domino = chain.count;
+  save.money += bonus;
+  save.stats.earned += bonus;
+  sounds.buy();
+  noteDeed('domino', chain.count);
+  showToast(`Домино ×${chain.count}: премия ${euro(bonus)}${record && chain.count > 2 ? '. Новый рекорд!' : ''}`, 'good');
 }
 
 function hitPlayer({ tree, directionX: dx, directionZ: dz }: FallingTree): void {
-  if (quad.riding) return;
-  const x = player.x - tree.x;
-  const z = player.z - tree.z;
-  const along = x * dx + z * dz;
-  const aside = z * dx - x * dz;
-  if (along <= 0 || along > tree.height * 0.8 || Math.abs(aside) > tree.radius + 0.8) return;
-  const side = aside < 0 ? -1 : 1;
+  if (quad.riding || !isPlayerInPath(tree, dx, dz)) return;
+  const side = (player.z - tree.z) * dx - (player.x - tree.x) * dz < 0 ? -1 : 1;
   player.knockX = -dz * side * 9;
   player.knockZ = dx * side * 9;
   player.roll = 0.5 * side;
   addShake(1);
   sounds.bonk();
   hurtPlayer(32, null);
-  showToast('Бревном по шапке! Рубить лучше так, чтобы дерево падало от тебя', 'warn');
+  showToast('Бревном по шапке! Дерево падает в сторону подпила: сделай его и обойди', 'warn');
+}
+
+/** Во сколько раз дороже бревно, которое легло точно в тачку. */
+const BULLSEYE_PRICE = 1.5;
+
+/** Ствол лёг на тачку или прицеп: сам разваливается на брёвна, и они сразу грузятся. */
+function catchTrunk(fall: FallingTree, catcher: 'cart' | 'trailer'): void {
+  const trunk = layTrunk(fall, true);
+  for (const log of trunk.logs) log.price *= BULLSEYE_PRICE;
+  trunk.marks.forEach((mark) => buckTrunk(trunk, mark));
+  if (!trunk.marks.length) removeItem('trunks', trunk);
+  session.save.skill.bullseye++;
+  noteDeed('bullseye', 1);
+  showBanner(catcher === 'cart' ? 'В ТАЧКУ!' : 'В ПРИЦЕП!');
+  showToast('Точное попадание! Эти брёвна стоят в полтора раза дороже', 'good');
+  sounds.find();
 }
 
 /** Превращает упавшее дерево в лежащий ствол с метками для распила. */
-function layTrunk(fall: FallingTree): void {
+function layTrunk(fall: FallingTree, soft = false): LyingTrunk {
   const { tree, landing, direction, length, radius, cutHeight } = fall;
   const { scale } = tree;
   const species = SPECIES[tree.species]!;
@@ -229,10 +271,19 @@ function layTrunk(fall: FallingTree): void {
       marks.push({ at, position: pointAt(at), radius: top, progress: 0, done: false });
     }
   }
-  addItem('trunks', {
-    id: newId(), species: tree.species, origin: landing, direction, length, radius, logs, marks,
+  // Мороз делает древесину хрупкой: от удара о землю бревно может треснуть.
+  if (!soft && currentSeason().id === 'winter' && Math.random() < FROST_CRACK_CHANCE) {
+    const cracked = pick(logs);
+    cracked.price *= 0.5;
+    sounds.breakWood(1, cracked.position);
+    showToast('Хрусть! Мороз: одно бревно треснуло и подешевело вдвое. В тачке не трескаются', 'warn');
+  }
+  const trunk: LyingTrunk = {
+    id: newId(), tree, species: tree.species, origin: landing, direction, length, radius, logs, marks,
     quaternion: new Quaternion().setFromUnitVectors(UP, direction), landedAt: clock.time,
-  });
+  };
+  addItem('trunks', trunk);
+  return trunk;
 }
 
 function countTree(tree: Tree): void {
@@ -273,20 +324,11 @@ export function buckTrunk(trunk: LyingTrunk, mark: CutMark): void {
 
 /** Раз в несколько секунд: отращивает деревья и убирает забытые стволы. */
 export function updateRegrowth(): void {
-  const { stumps, trunks } = world();
-  for (const trunk of trunks) {
+  for (const trunk of world().trunks) {
     const far = Math.hypot(trunk.origin.x - player.x, trunk.origin.z - player.z) > 60;
     if (!far || clock.time - trunk.landedAt < TRUNK_LIFETIME) continue;
     trunk.logs.forEach((log) => log.released || log.geometry.dispose());
     removeItem('trunks', trunk);
   }
-  for (const stump of stumps) {
-    const { tree } = stump;
-    const far = Math.hypot(tree.x - player.x, tree.z - player.z) > 45;
-    if (tree.species === SP.grandpa || !far || clock.time - stump.cutAt < REGROW_SECONDS) continue;
-    tree.state = 'standing';
-    touchForest();
-    removeItem('stumps', stump);
-    stump.geometry.dispose();
-  }
+  regrowStumps();
 }

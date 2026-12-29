@@ -132,10 +132,17 @@ export const SPECIES: Species[] = [
     shape: 'grandpa', crownWidth: 9,
     description: 'Ему тысяча лет, и он разговаривает.',
   },
+  {
+    id: 'moonBirch', name: 'Лунная берёза', hardness: 1.5, radius: 0.24, height: 12,
+    logCount: 4, logWeight: 9, logPrice: 95, minTier: 0,
+    barkColor: 0xeaf0ff, woodColor: 0xdfe6ff, leafColors: [0xa9c8ff, 0xc9b8ff],
+    shape: 'broad', crownWidth: 1.9, birchBark: true,
+    description: 'В диком лесу её нет. Вырастает только из саженца, и то если повезёт.',
+  },
 ];
 
 /** Номера пород в массиве SPECIES, чтобы не писать в коде «магические» числа. */
 export const SP = {
   aspen: 0, birch: 1, alder: 2, pine: 3, spruce: 4, maple: 5, ash: 6,
-  larch: 7, oak: 8, cedar: 9, bogOak: 10, sequoia: 11, grandpa: 12,
+  larch: 7, oak: 8, cedar: 9, bogOak: 10, sequoia: 11, grandpa: 12, moonBirch: 13,
 } as const;

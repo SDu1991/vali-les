@@ -13,21 +13,23 @@ import { euro } from '../format.ts';
 import type { SaveData } from '../store/save.ts';
 import { useGameStore } from '../store/gameStore.ts';
 import { CardGrid, Meters, WoodSwatch } from './CardGrid.tsx';
+import { ForestReport } from './ForestReport.tsx';
 import { GameDialog, Speech } from './GameDialog.tsx';
 import { StatGrid } from './StatGrid.tsx';
 
-const TABS = ['Породы', 'Звери', 'Артефакты', 'Находки', 'Успехи'];
+const TABS = ['Лес', 'Породы', 'Звери', 'Артефакты', 'Находки', 'Успехи'];
 
 export function JournalDialog() {
   const save = useGameStore((s) => s.save);
   const [tab, setTab] = useState(0);
   return (
     <GameDialog title="Журнал лесоруба" tabs={{ labels: TABS, value: tab, onChange: setTab }}>
-      {tab === 0 && <SpeciesList save={save} />}
-      {tab === 1 && <AnimalsList save={save} />}
-      {tab === 2 && <ArtifactsList save={save} />}
-      {tab === 3 && <FindsList save={save} />}
-      {tab === 4 && <StatGrid save={save} />}
+      {tab === 0 && <ForestReport save={save} />}
+      {tab === 1 && <SpeciesList save={save} />}
+      {tab === 2 && <AnimalsList save={save} />}
+      {tab === 3 && <ArtifactsList save={save} />}
+      {tab === 4 && <FindsList save={save} />}
+      {tab === 5 && <StatGrid save={save} />}
     </GameDialog>
   );
 }
@@ -62,7 +64,8 @@ function SpeciesList({ save }: { save: SaveData }) {
             </CardContent>
           </Card>
         ) : (
-          <Unknown key={sp.id} title="Неизвестная порода" hint="Растёт где-то в неразведанном лесу." />
+          <Unknown key={sp.id} title="Неизвестная порода"
+            hint={i === SP.moonBirch ? 'В диком лесу её нет. Говорят, вырастает из саженца.' : 'Растёт где-то в неразведанном лесу.'} />
         ),
       )}
     </CardGrid>

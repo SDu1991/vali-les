@@ -1,0 +1,54 @@
+# Собирает игру и выкладывает её на https://sdu1991.github.io/vali-les/ после каждого пуша в main.
+name: Публикация игры
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: vali-les-pages
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+
+      # Пока в Settings → Pages выбрано «Deploy from a branch», GitHub на каждый пуш сам выкладывает исходники,
+      # а из них игра не запускается. Ждём, пока он закончит, и кладём поверх собранную игру.
+      # Если выбрать там «GitHub Actions», этот шаг можно удалить.
+      - name: Дождаться встроенной публикации
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for attempt in $(seq 1 40); do
+            state=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA&per_page=50" \
+              --jq '[.workflow_runs[] | select(.path | contains("pages-build-deployment")) | .status] | first // "none"')
+            echo "$attempt: $state"
+            if [ "$state" = completed ]; then break; fi
+            if [ "$state" = none ] && [ "$attempt" -ge 6 ]; then break; fi
+            sleep 6
+          done
+
+      - id: deploy
+        uses: actions/deploy-pages@v5

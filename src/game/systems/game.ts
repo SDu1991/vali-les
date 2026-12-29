@@ -1,16 +1,20 @@
 import { flashHurt, useGameStore, type DialogId } from '../../store/gameStore.ts';
 import { createNewSave } from '../../store/save.ts';
-import { clearWorld } from '../../store/worldStore.ts';
+import { clearWorld, world } from '../../store/worldStore.ts';
 import { setEngine, setMuted, unlockAudio } from '../core/audio.ts';
 import { advanceClock, clearPending } from '../core/clock.ts';
 import { capturePointer, input, releasePointer, resetInput } from '../core/input.ts';
-import { grandpaTree, regrowForest } from '../world/forest.ts';
+import { grandpaTree, regrowForest, trees } from '../world/forest.ts';
 import { returnAnimalsHome, updateAnimals } from './animals.ts';
 import { updateAmbience } from './ambience.ts';
 import { resetBuildings, updateBuildings } from './buildings.ts';
 import { updateDaylight } from './daylight.ts';
 import { rebuildAll, updateDestruction } from './destruction.ts';
 import { fillOrders } from './economy.ts';
+import { resetCalendar, today, updateCalendar } from './calendar.ts';
+import { updateFellPlan } from './fellPlan.ts';
+import { clearRocks, startSlide, updateLandslides } from './landslides.ts';
+import { restoreWoods, updateWoods } from './woods.ts';
 import { updateFires } from './fires.ts';
 import { updateFalling, updateRegrowth } from './felling.ts';
 import { gestureProgress, startGesture } from './gestures.ts';
@@ -45,6 +49,7 @@ export function initGame(): void {
     parkCart(x, z, yaw);
   }
   if (save.finished) grandpaTree.state = 'down';
+  restoreWoods();
   updateDaylight(0, 0);
   commit();
   useGameStore.setState({ screen: 'menu' });
@@ -63,6 +68,7 @@ export function updateGame(dt: number): void {
   const playing = screen === 'play';
   advanceClock(dt);
   updateDaylight(playing ? dt : 0, playing ? currentZone.index : 0);
+  updateCalendar(dt, playing);
 
   if (playing) {
     session.save.stats.seconds += dt;
@@ -76,6 +82,9 @@ export function updateGame(dt: number): void {
     updateSurvival(dt);
     if (!rest.kind) updateTool(dt);
     updateLoose(dt);
+    updateFellPlan(dt, hands.target?.kind === 'tree' ? hands.target.tree : null);
+    updateWoods(dt);
+    updateLandslides(dt);
     updateAnimals(dt);
     updateZone(dt);
     updateHud(dt);
@@ -159,6 +168,9 @@ export function restart(): void {
   clearPending();
   clearWorld();
   regrowForest();
+  clearRocks();
+  resetCalendar();
+  restoreWoods();
   resetPlayer();
   returnAnimalsHome();
   resetSurvival();
@@ -205,5 +217,5 @@ export function handleKey(code: string): void {
 
 // Инструменты для отладки: в консоли браузера можно набрать, например, game.save.money = 5000
 if (import.meta.env.DEV) {
-  Object.assign(window, { game: { get save() { return session.save; }, player, quad, hands, input, flashHurt } });
+  Object.assign(window, { game: { world, trees, today, startSlide, get save() { return session.save; }, player, quad, hands, input, flashHurt } });
 }

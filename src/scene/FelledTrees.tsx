@@ -5,8 +5,9 @@ import { SP } from '../data/species.ts';
 import { clock } from '../game/core/clock.ts';
 import { barkMaterial, leafMaterial, swayBarkMaterial } from '../game/models/materials.ts';
 import { TREE_MODELS } from '../game/models/treeModels.ts';
+import { player } from '../game/systems/player.ts';
 import type { Tree } from '../game/world/forest.ts';
-import { useWorldStore, type CuttingTree, type FallingTree } from '../store/worldStore.ts';
+import { useWorldStore, type CuttingTree, type FallingTree, type Stump } from '../store/worldStore.ts';
 import { GrandpaFace } from './Yard.tsx';
 
 /** Подрубленные деревья, падающие деревья и пни. */
@@ -18,12 +19,23 @@ export function FelledTrees() {
     <group dispose={null}>
       {cutting.map((item) => <Cutting key={item.tree.id} item={item} />)}
       {falling.map((fall) => <Falling key={fall.id} fall={fall} />)}
-      {stumps.map(({ tree, geometry }) => (
-        <group key={tree.id} position={[tree.x, tree.y, tree.z]} dispose={null}>
-          <mesh geometry={geometry} material={barkMaterial} castShadow receiveShadow />
-          <Roots tree={tree} />
-        </group>
-      ))}
+      {stumps.map((stump) => <CutStump key={stump.tree.id} stump={stump} />)}
+    </group>
+  );
+}
+
+/** Пней за игру набираются сотни, поэтому дальние не рисуем. */
+const STUMP_DISTANCE = 65;
+
+function CutStump({ stump: { tree, geometry, shared } }: { stump: Stump }) {
+  const ref = useRef<Group>(null!);
+  useFrame(() => {
+    ref.current.visible = Math.hypot(tree.x - player.x, tree.z - player.z) < STUMP_DISTANCE;
+  });
+  return (
+    <group ref={ref} position={[tree.x, tree.y, tree.z]} dispose={null}>
+      <mesh geometry={geometry} material={barkMaterial} scale={shared ? tree.scale : 1} castShadow receiveShadow />
+      <Roots tree={tree} />
     </group>
   );
 }

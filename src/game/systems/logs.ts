@@ -12,11 +12,17 @@ import { clock } from '../core/clock.ts';
 import { lerp, smoothstep } from '../core/math.ts';
 import { makeAcorn, makeFind } from '../models/logModels.ts';
 import { supplyModel } from '../models/supplyModels.ts';
+import { RAFT_BONUS } from '../../data/seasons.ts';
+import { riverFlowAt } from '../world/rivers.ts';
 import { WATER_LEVEL, groundHeight } from '../world/terrain.ts';
+import { currentSeason } from './calendar.ts';
 import { finishGame } from './ending.ts';
+import { noteDeed } from './neighbours.ts';
+import { burst } from './particles.ts';
 import { player } from './player.ts';
 import { quad, trailerFreeSpace } from './quad.ts';
 import { commit, session } from './session.ts';
+import { priceFactor } from './woods.ts';
 import { cart, cartFreeSpace, hasCart } from './wheelbarrow.ts';
 
 /** Брёвна и находки на земле: физика, подбор, погрузка в прицеп. */
@@ -58,10 +64,56 @@ export const dropMeat = (count: number, x: number, z: number): void =>
 export const dropAcorn = (x: number, z: number): void =>
   dropTreasure({ kind: 'acorn' }, makeAcorn(), x, z);
 
+/** Сколько секунд бревно плывёт на глазах, прежде чем уйти за поворот. */
+const RAFT_SECONDS = 16;
+const RAFT_SPEED = 2.6;
+
+/** Половодье: бревно в реке подхватывает течение. Возвращает true, если оно плывёт. */
+function raft(item: LooseItem, dt: number): boolean {
+  if (item.content.kind !== 'log' || !currentSeason().rafting) return false;
+  const { position, velocity, radius } = item;
+  if (position.y > WATER_LEVEL + radius + 0.35) return false;
+  const flow = riverFlowAt(position.x, position.z);
+  if (!flow && !item.afloat) return false;
+  if (flow) {
+    velocity.x += (flow.x * RAFT_SPEED - velocity.x) * Math.min(1, dt * 1.5);
+    velocity.z += (flow.z * RAFT_SPEED - velocity.z) * Math.min(1, dt * 1.5);
+  }
+  if (!item.afloat) {
+    item.afloat = 0.001;
+    sounds.step('water', 1);
+    burst(position.x, WATER_LEVEL + 0.1, position.z, { count: 16, color: 0xcfe6e2, speed: 2.4, life: 0.8, spread: 0.6 });
+  }
+  item.afloat += dt;
+  position.x += velocity.x * dt;
+  position.z += velocity.z * dt;
+  position.y = WATER_LEVEL + radius * 0.25 + Math.sin(clock.time * 2 + item.id) * 0.05;
+  if (item.afloat > RAFT_SECONDS) deliverRaft(item);
+  return true;
+}
+
+/** Бревно доплыло: деньги приходят сами. */
+function deliverRaft(item: LooseItem): void {
+  if (item.content.kind !== 'log') return;
+  const { save } = session;
+  const value = Math.round(item.content.price * priceFactor() * RAFT_BONUS);
+  removeItem('loose', item);
+  item.geometry.dispose();
+  save.money += value;
+  save.stats.earned += value;
+  save.stats.sold++;
+  save.skill.rafted++;
+  noteDeed('raft', 1);
+  sounds.coin(save.skill.rafted % 10);
+  showToast(`Сплав: бревно дошло до приёмки, +${euro(value)}`, 'good');
+  commit();
+}
+
 export function updateLoose(dt: number): void {
   let bagFull = false;
   for (const item of world().loose) {
     item.age += dt;
+    if (item.age > 0.4 && raft(item, dt)) continue;
     bounce(item, dt);
     if (item.age < 0.55) continue;
     const distance = Math.hypot(item.position.x - player.x, item.position.z - player.z);

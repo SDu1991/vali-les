@@ -1,6 +1,6 @@
 import { clamp } from '../core/math.ts';
 import type { Part } from '../world/structures.ts';
-import { forEachTreeNear, type Tree } from '../world/forest.ts';
+import { forEachTreeNear, isStanding, type Tree } from '../world/forest.ts';
 import { world, type CutMark, type LyingTrunk } from '../../store/worldStore.ts';
 import { animals, type Animal } from './animals.ts';
 import { aimAtPart } from './destruction.ts';
@@ -22,7 +22,7 @@ export function findTarget(isSaw: boolean): Target | null {
   let bestDistance = 9;
 
   forEachTreeNear(eye.x, eye.z, 6, (tree) => {
-    if (tree.state === 'down') return;
+    if (!isStanding(tree)) return;
     const ox = eye.x - tree.x;
     const oz = eye.z - tree.z;
     const r = tree.radius * 1.12;

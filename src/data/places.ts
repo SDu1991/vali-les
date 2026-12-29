@@ -1,8 +1,9 @@
+import type { ArtifactId } from './artifacts.ts';
+import { SHIPYARD } from './neighbours.ts';
+
 /** Постройки в лесу: где стоят и куда повёрнуты. Ось x на восток, z на юг, двор в точке (0, 0). */
 
-import type { ArtifactId } from './artifacts.ts';
-
-export type PlaceKind = 'cabin' | 'tower' | 'stand';
+export type PlaceKind = 'cabin' | 'tower' | 'stand' | 'shipyard';
 
 export interface Place {
   kind: PlaceKind;
@@ -35,6 +36,8 @@ export const PLACES: Place[] = [
   { kind: 'stand', name: 'Охотничья засидка', x: 178, z: -226, yaw: 1.7 },
   { kind: 'stand', name: 'Охотничья засидка', x: -432, z: -52, yaw: -0.4 },
   { kind: 'stand', name: 'Охотничья засидка', x: 316, z: 196, yaw: 0.2 },
+  // Новые места добавляй в конец: сохранение помнит их по номеру.
+  { kind: 'shipyard', name: 'Стройка деда Савелия', ...SHIPYARD },
 ];
 
 /** Высота помоста, м. */
@@ -42,7 +45,7 @@ export const TOWER_HEIGHT = 13;
 export const STAND_HEIGHT = 4.6;
 
 /** Радиус ровной площадки под постройкой, м. */
-export const PLACE_RADIUS: Record<PlaceKind, number> = { cabin: 6.5, tower: 4.5, stand: 3 };
+export const PLACE_RADIUS: Record<PlaceKind, number> = { cabin: 6.5, tower: 4.5, stand: 3, shipyard: 11 };
 
 /** Не занято ли место постройкой. */
 export const isNearPlace = (x: number, z: number, margin: number): boolean =>

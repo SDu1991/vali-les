@@ -23,6 +23,8 @@ import { Warmup } from './Warmup.tsx';
 import { Water } from './Water.tsx';
 import { Weather } from './Weather.tsx';
 import { Wheelbarrow } from './Wheelbarrow.tsx';
+import { Neighbours } from './Neighbours.tsx';
+import { Woods } from './Woods.tsx';
 import { Yard } from './Yard.tsx';
 
 /**
@@ -53,10 +55,12 @@ export function GameCanvas() {
       <Undergrowth />
       <Forest />
       <Yard />
+      <Neighbours />
       <Weather />
       <SunShafts />
 
       <FelledTrees />
+      <Woods />
       <LogItems />
       <Particles />
       <Quad />

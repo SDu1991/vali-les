@@ -1,11 +1,13 @@
 import Chip from '@mui/material/Chip';
 import Stack from '@mui/material/Stack';
 import { useEffect, useRef, useState } from 'react';
+import { NEIGHBOURS } from '../data/neighbours.ts';
 import { PLACES, type PlaceKind } from '../data/places.ts';
 import { SPECIES } from '../data/species.ts';
 import { ZONES } from '../data/zones.ts';
 import { groundMap } from '../game/world/groundMap.ts';
-import { trees } from '../game/world/forest.ts';
+import { isStanding, trees } from '../game/world/forest.ts';
+import { PLOTS, PLOTS_WIDTH, shown } from '../game/world/plots.ts';
 import { WORLD_HALF, zoneAt } from '../game/world/terrain.ts';
 import { player } from '../game/systems/player.ts';
 import { quad } from '../game/systems/quad.ts';
@@ -35,6 +37,9 @@ function drawPlace(context: CanvasRenderingContext2D, kind: PlaceKind, x: number
   if (!seen) context.arc(0, 0, 14, 0, 7);
   else if (kind === 'cabin') {
     for (const [px, py] of [[-17, 0], [0, -18], [17, 0], [11, 0], [11, 15], [-11, 15], [-11, 0]] as const) context.lineTo(px, py);
+  } else if (kind === 'shipyard') {
+    // Кораблик, но для всех это просто сарай.
+    for (const [px, py] of [[-20, -4], [-8, -4], [-8, -16], [8, -16], [8, -4], [20, -4], [12, 13], [-12, 13]] as const) context.lineTo(px, py);
   } else {
     const s = kind === 'tower' ? 1 : 0.72;
     for (const [px, py] of [[-12, -20], [12, -20], [12, -5], [7, -5], [12, 17], [-12, 17], [-7, -5], [-12, -5]] as const) context.lineTo(px * s, py * s);
@@ -56,9 +61,16 @@ type MapMode = 'forests' | 'places';
 function drawMap(context: CanvasRenderingContext2D, mode: MapMode): void {
   const { save } = session;
   context.drawImage(groundMap, 0, 0, SIZE, SIZE);
+  // Пустоши видны рыжими пятнами.
+  const plot = (PLOTS_WIDTH / PLOTS) * SCALE;
+  shown.forEach((waste, i) => {
+    if (waste < 0.3) return;
+    context.fillStyle = `rgba(150, 84, 40, ${waste * 0.6})`;
+    context.fillRect((i % PLOTS) * plot, Math.floor(i / PLOTS) * plot, plot, plot);
+  });
   context.fillStyle = 'rgba(20, 45, 26, 0.42)';
   for (const tree of trees) {
-    if (tree.state !== 'down' && tree.id % 2 === 0) {
+    if (isStanding(tree) && tree.id % 2 === 0) {
       context.fillRect(toPixel(tree.x) - 2, toPixel(tree.z) - 2, 4, 4);
     }
   }
@@ -106,6 +118,13 @@ function drawMap(context: CanvasRenderingContext2D, mode: MapMode): void {
   });
   dot(0, 0, colors.leaf, 15);
   label('Двор', toPixel(0), toPixel(-16), title(30), colors.leaf);
+  for (const { id, name, x, z } of NEIGHBOURS) {
+    if (id === 'kuzmich') continue; // Кузьмич сидит во дворе.
+    dot(x, z, '#c9b8ff', 11);
+    if (mode === 'places') continue;
+    // Подписи отодвигаем от двора, чтобы они не налезали на названия лесов.
+    label(name, toPixel(x + Math.sign(x) * 34), toPixel(z < 0 ? z - 14 : z + 34), title(26), '#e6dcff');
+  }
   if (save.gear.wheelbarrow) {
     dot(cart.x, cart.z, '#86b98a', 11);
     label('Тачка', toPixel(cart.x), toPixel(cart.z + 20), title(26));

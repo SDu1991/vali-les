@@ -9,6 +9,7 @@ import { MainMenu } from './ui/MainMenu.tsx';
 import { MapDialog } from './ui/MapDialog.tsx';
 import { OrdersDialog } from './ui/OrdersDialog.tsx';
 import { ShopDialog } from './ui/ShopDialog.tsx';
+import { TalkDialog } from './ui/TalkDialog.tsx';
 
 const DIALOGS = {
   shop: ShopDialog,
@@ -17,6 +18,7 @@ const DIALOGS = {
   orders: OrdersDialog,
   ending: EndingDialog,
   backpack: BackpackDialog,
+  talk: TalkDialog,
 };
 
 /** 3D-сцена на фоне и обычный интерфейс React поверх неё. */

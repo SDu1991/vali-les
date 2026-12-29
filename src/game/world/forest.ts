@@ -7,12 +7,17 @@ import {
   GRANDPA_POSITION, PLAY_RADIUS, WORLD_HALF, distanceToPath, groundHeight, slopeAt, waterDepth, zoneAt,
 } from './terrain.ts';
 
-/** standing: целое; cutting: уже подрублено; down: упало, стоит только пень. */
-export type TreeState = 'standing' | 'cutting' | 'down';
+/** standing: целое; cutting: уже подрублено; down: упало, стоит только пень; sapling: посажено и растёт. */
+export type TreeState = 'standing' | 'cutting' | 'down' | 'sapling';
+
+/** Можно ли рубить: от упавшего остался пень, а саженец ещё мал. */
+export const isStanding = (tree: Tree): boolean => tree.state === 'standing' || tree.state === 'cutting';
 
 export interface Tree {
   id: number;
   species: number;
+  /** Порода и размер, с которыми дерево родилось: к ним возвращает новая игра. */
+  native: { species: number; scale: number };
   x: number;
   y: number;
   z: number;
@@ -47,7 +52,7 @@ export function forEachTreeNear(
 function plant(random: () => number, species: number, x: number, z: number, scale: number): Tree {
   const tree: Tree = {
     id: trees.length,
-    species, x, z, scale,
+    species, x, z, scale, native: { species, scale },
     y: groundHeight(x, z) - 0.06,
     radius: SPECIES[species]!.radius * scale,
     height: SPECIES[species]!.height * scale,
@@ -136,6 +141,15 @@ function createMatrices(): Float32Array {
   return array;
 }
 
+/** На месте старого дерева вырастает другая порода. */
+export function changeSpecies(tree: Tree, species: number, scale = tree.scale): void {
+  const { radius, height, crownWidth } = SPECIES[species]!;
+  const ratio = scale / tree.scale;
+  Object.assign(tree, { species, scale, radius: radius * scale, height: height * scale, reach: crownWidth * 1.3 * scale });
+  // В матрице размер это длина первых трёх столбцов.
+  for (let k = 0; k < 11; k++) if (k % 4 < 3) treeMatrices[tree.id * 16 + k]! *= ratio;
+}
+
 /** Сообщает сцене, что дерево начали рубить, срубили или оно выросло снова. */
 export function touchForest(): void {
   forest.version++;
@@ -143,6 +157,9 @@ export function touchForest(): void {
 
 /** Возвращает на место все срубленные деревья. */
 export function regrowForest(): void {
-  for (const tree of trees) tree.state = 'standing';
+  for (const tree of trees) {
+    tree.state = 'standing';
+    if (tree.species !== tree.native.species) changeSpecies(tree, tree.native.species, tree.native.scale);
+  }
   touchForest();
 }

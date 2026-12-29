@@ -1,7 +1,7 @@
 import { useFrame } from '@react-three/fiber';
 import { useMemo, useRef, type ReactNode } from 'react';
 import { BatchedMesh, CanvasTexture, DoubleSide, Group, Matrix4, Quaternion, SRGBColorSpace, Vector3 } from 'three';
-import { solidMaterial } from '../game/models/materials.ts';
+import { outdoorMaterial } from '../game/models/materials.ts';
 import { debris, rubble, type Debris } from '../game/systems/destruction.ts';
 import '../game/world/forestBuildings.ts';
 import { doorMotion } from '../game/systems/buildings.ts';
@@ -58,7 +58,7 @@ function createBatch(): { mesh: BatchedMesh; refresh: () => void; hideFar: () =>
   const unique = [...new Set(parts.map((p) => p.geometry))];
   const vertices = unique.reduce((sum, g) => sum + g.getAttribute('position').count, 0);
   const indices = unique.reduce((sum, g) => sum + g.index!.count, 0);
-  const mesh = new BatchedMesh(parts.length + SPARE, vertices, indices, solidMaterial);
+  const mesh = new BatchedMesh(parts.length + SPARE, vertices, indices, outdoorMaterial);
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.sortObjects = false;
   mesh.frustumCulled = false;

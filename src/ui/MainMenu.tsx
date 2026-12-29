@@ -41,8 +41,8 @@ export function MainMenu() {
         Вали лес!
       </Typography>
       <Typography sx={{ maxWidth: '34em', fontSize: 17 }}>
-        Старый топор, пустой карман и лес до горизонта. Руби, продавай брёвна, купи бензопилу
-        и доберись до Деда-Дуба.
+        Старый топор, пустой карман и живой лес до горизонта. Решай, куда упадёт дерево, запускай домино,
+        сажай новое и узнай, что же строит дед Савелий.
       </Typography>
       <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1 }}>
         <Button variant="contained" size="large" onClick={play}>

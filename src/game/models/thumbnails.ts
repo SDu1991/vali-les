@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { NEIGHBOURS } from '../../data/neighbours.ts';
 import { ARTIFACTS } from '../../data/artifacts.ts';
 import { BAGS } from '../../data/gear.ts';
 import { SUPPLIES } from '../../data/survival.ts';
@@ -9,6 +10,7 @@ import { ModelBuilder, transform } from './ModelBuilder.ts';
 import { glossyMaterial, softLook, solidMaterial } from './materials.ts';
 import { clothesModels } from './clothesModels.ts';
 import { makeRifle } from './rifleModel.ts';
+import { makeNeighbour } from './neighbourModels.ts';
 import { supplyModel } from './supplyModels.ts';
 import { makeAxe, makeSaw } from './toolModels.ts';
 import { CART_WHEEL, WHEEL_POSITIONS, makeCartBody, makeCartWheel, makeQuadBody, makeTrailer, makeWheel } from './vehicleModels.ts';
@@ -148,6 +150,8 @@ export function renderThumbnails(): Record<string, string> {
   ANIMAL_MODELS.forEach((model, i) => {
     shoot(`animal${i}`, posedAnimal(model, solidMaterial), [0.12, -0.75 + Math.PI, 0]);
   });
+
+  for (const { id } of NEIGHBOURS) shoot(`neighbour-${id}`, mesh(makeNeighbour(id)), [0.04, 0.25, 0]);
 
   const barrow = new THREE.Group();
   const barrowWheel = mesh(makeCartWheel());

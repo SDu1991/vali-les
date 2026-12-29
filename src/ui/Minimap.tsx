@@ -3,8 +3,9 @@ import { useEffect, useRef } from 'react';
 import { PLACES } from '../data/places.ts';
 import { SP } from '../data/species.ts';
 import { groundMap } from '../game/world/groundMap.ts';
-import { forEachTreeNear } from '../game/world/forest.ts';
+import { forEachTreeNear, isStanding } from '../game/world/forest.ts';
 import { WORLD_HALF } from '../game/world/terrain.ts';
+import { NEIGHBOURS } from '../data/neighbours.ts';
 import { YARD } from '../game/world/yard.ts';
 import { openDialog } from '../game/systems/game.ts';
 import { guide } from '../game/systems/hud.ts';
@@ -35,7 +36,7 @@ function drawMinimap(context: CanvasRenderingContext2D): void {
   context.drawImage(groundMap, -(player.x + WORLD_HALF), -(player.z + WORLD_HALF));
   context.fillStyle = 'rgba(16, 45, 24, 0.6)';
   forEachTreeNear(player.x, player.z, 62, (tree) => {
-    if (tree.state === 'down') return;
+    if (!isStanding(tree)) return;
     const size = tree.species === SP.grandpa ? 6 : tree.radius > 0.8 ? 2.6 : 1.35;
     context.beginPath();
     context.arc(tree.x - player.x, tree.z - player.z, size, 0, 7);
@@ -79,6 +80,7 @@ function drawMinimap(context: CanvasRenderingContext2D): void {
   if (Math.hypot(player.x, player.z) > 60) dot(0, 0, colors.birch, 9, true);
   if (session.save.gear.wheelbarrow && !cart.held) dot(cart.x, cart.z, '#86b98a', 7, true);
   if (session.save.gear.quad && !quad.riding) dot(quad.x, quad.z, '#f08a7a', 8, true);
+  for (const { x, z } of NEIGHBOURS) dot(x, z, '#c9b8ff', 7);
   if (guide.goal.place) dot(guide.goal.place.x, guide.goal.place.z, colors.leaf, 9, true);
 
   // Стрелка игрока.

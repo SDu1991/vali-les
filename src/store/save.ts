@@ -1,6 +1,7 @@
 import type { ClothesId, Slot } from '../data/clothes.ts';
 import type { GearId } from '../data/gear.ts';
 import type { ArtifactId } from '../data/artifacts.ts';
+import type { NeighbourId } from '../data/neighbours.ts';
 import type { SupplyId, VitalId } from '../data/survival.ts';
 
 /** Стопка одинаковых брёвен: штук, общий вес и общая цена. */
@@ -21,6 +22,38 @@ export interface Order {
 }
 
 export type Tool = 'axe' | 'saw' | 'rifle';
+
+/** Что стало с лесом. Ключи это номера деревьев, хранятся только изменения. */
+export interface WoodsSave {
+  /** Сколько деревьев было на карте. Если карта изменилась, номера уже не те, и записи не годятся. */
+  treeCount: number;
+  /** Пни: когда срублено, в сутках от начала игры. */
+  down: Record<number, number>;
+  saplings: Record<number, { species: number; growth: number }>;
+  /** Деревья, которые выросли другой породы, чем были. */
+  species: Record<number, number>;
+}
+
+export const emptyWoods = (): WoodsSave => ({ treeCount: 0, down: {}, saplings: {}, species: {} });
+
+/** Мастерство: чем можно похвастаться. */
+export interface Skill {
+  /** Чисто сваленные деревья, попадания в тачку, самое длинное домино. */
+  clean: number;
+  bullseye: number;
+  domino: number;
+  planted: number;
+  grown: number;
+  rafted: number;
+}
+
+/** Как идут дела с соседом: номер просьбы, взята ли она и сколько уже сделано. */
+export interface Friendship {
+  quest: number;
+  taken: boolean;
+  progress: number;
+}
+
 
 /** Всё, что сохраняется между запусками. */
 export interface SaveData {
@@ -57,6 +90,9 @@ export interface SaveData {
   quad: { x: number; z: number; yaw: number } | null;
   /** Время суток, 0…1. */
   dayTime: number;
+  woods: WoodsSave;
+  skill: Skill;
+  neighbours: Partial<Record<NeighbourId, Friendship>>;
   finished: boolean;
   muted: boolean;
   /** Включено ли выживание. Без него нет голода, а хищники не нападают. */
@@ -114,6 +150,9 @@ export function createNewSave(): SaveData {
     player: null,
     quad: null,
     dayTime: 0.1,
+    woods: emptyWoods(),
+    skill: { clean: 0, bullseye: 0, domino: 0, planted: 0, grown: 0, rafted: 0 },
+    neighbours: {},
     finished: false,
     muted: false,
     survival: true,

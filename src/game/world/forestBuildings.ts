@@ -232,5 +232,5 @@ function buildTower(place: Place, index: number, shape: TowerShape): void {
 PLACES.forEach((place, index) => {
   if (place.kind === 'cabin') buildCabin(place, index);
   else if (place.kind === 'tower') buildTower(place, index, { height: TOWER_HEIGHT, bottom: 2.3, top: 1.65, levels: 3, post: 0.26, roof: 2.15 });
-  else buildTower(place, index, { height: STAND_HEIGHT, bottom: 1.35, top: 1.1, levels: 1, post: 0.2, roof: 1.95 });
+  else if (place.kind === 'stand') buildTower(place, index, { height: STAND_HEIGHT, bottom: 1.35, top: 1.1, levels: 1, post: 0.2, roof: 1.95 });
 });

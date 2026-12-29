@@ -95,21 +95,25 @@ function Money() {
 
 function Goal() {
   const goal = useGameStore((s) => s.goal);
+  const quest = useGameStore((s) => s.hud.quest);
   return (
     <Box sx={{ ...glass, px: 1.5, py: 1 }}>
       <Typography sx={{ fontSize: 13, color: 'secondary.main', [LOW_SCREEN]: { display: 'none' } }}>
         Задача
       </Typography>
       <Typography sx={{ fontSize: 15, lineHeight: 1.3 }}>{goal}</Typography>
+      {quest && <Typography sx={{ fontSize: 13.5, lineHeight: 1.3, mt: 0.6, color: 'success.main' }}>{quest}</Typography>}
     </Box>
   );
 }
 
 function ZoneName() {
   const zone = useGameStore((s) => s.hud.zone);
+  const season = useGameStore((s) => s.hud.season);
   return (
     <Typography sx={{ ...glass, fontSize: 13, px: 1, py: 0.25, maxWidth: 130, textAlign: 'center' }}>
       {zone}
+      <Box component="span" sx={{ display: 'block', color: 'secondary.main' }}>{season}</Box>
     </Typography>
   );
 }

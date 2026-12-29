@@ -3,6 +3,7 @@ import { ZONE } from '../../data/zones.ts';
 import { clock } from '../core/clock.ts';
 import { TAU, hash2, noise } from '../core/math.ts';
 import { forEachObstacleNear } from './obstacles.ts';
+import { wasteAt } from './plots.ts';
 import { PLAY_RADIUS, WATER_LEVEL, distanceToPath, groundHeight, slopeAt, waterLevelAt, zoneAt } from './terrain.ts';
 
 /**
@@ -93,6 +94,10 @@ export function isPicked(key: string): boolean {
   return false;
 }
 
+/** На пустоши остаются только камни да сухие ветки. */
+export const isBare = ({ name, x, z, yaw }: Plant): boolean =>
+  name !== 'pebbles' && name !== 'sticks' && wasteAt(x, z) > 0.25 + (yaw % 1) * 0.5;
+
 /** Что растёт в клетке (column, row), или null. */
 export function plantAt(column: number, row: number): Plant | null {
   const roll = hash2(column * 7 + 13, row * 5 - 77);
@@ -138,7 +143,7 @@ export function nearestForage(x: number, z: number, reach: number): Plant | null
   for (let i = -2; i <= 2; i++) {
     for (let j = -2; j <= 2; j++) {
       const plant = plantAt(column + i, row + j);
-      if (!plant || !['berries', 'mushrooms', 'toadstools', 'sticks'].includes(plant.name) || isPicked(plant.key)) continue;
+      if (!plant || !['berries', 'mushrooms', 'toadstools', 'sticks'].includes(plant.name) || isPicked(plant.key) || isBare(plant)) continue;
       const distance = Math.hypot(plant.x - x, plant.z - z);
       if (distance < bestDistance) {
         bestDistance = distance;

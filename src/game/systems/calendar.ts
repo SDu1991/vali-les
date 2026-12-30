@@ -4,6 +4,7 @@ import { sounds } from '../core/audio.ts';
 import { approach } from '../core/math.ts';
 import { seasonLook } from '../models/materials.ts';
 import { session } from './session.ts';
+import { heroSays } from './voice.ts';
 
 /** Календарь: сутки складываются в сезоны, а сезон меняет вид леса и правила рубки. */
 
@@ -30,6 +31,7 @@ export function updateCalendar(dt: number, playing: boolean): void {
   if (shown && playing) {
     showBanner(season.name);
     showToast(season.news, 'good');
+    heroSays(season.id);
     sounds.find();
   }
   shown = season;

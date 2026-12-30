@@ -16,6 +16,7 @@ import { burst } from './particles.ts';
 import { addShake, eyePosition, lookDirection, player } from './player.ts';
 import { commit, session } from './session.ts';
 import { addSupply, countOf } from './survival.ts';
+import { heroSays } from './voice.ts';
 
 /** Охотничье ружьё: прицел, выстрел, отдача и перезарядка. */
 
@@ -124,6 +125,7 @@ function fire(): void {
   if (hit.animal) {
     const { near, far } = RIFLE.damage;
     hitAnimal(hit.animal, lerp(near, far, hit.distance / RIFLE.range));
+    if (hit.animal.mood === 'dead') heroSays('goodShot');
     if (hit.animal.mood === 'dead') showToast(`${hit.animal.kind.name}: точный выстрел с ${Math.round(hit.distance)} м`, 'good');
   } else if (hit.part) damagePart(hit.part.part, 1.4, eye, 0.8);
   else if (hit.tree) {
@@ -145,6 +147,7 @@ export function reload(): void {
     if (clock.time - emptyAt > 2.5) {
       emptyAt = clock.time;
       sounds.clank();
+      heroSays('noAmmo');
       showToast('Патронов нет. Купи в лавке или поищи в охотничьих засидках', 'warn');
     }
     return;

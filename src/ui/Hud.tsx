@@ -9,7 +9,7 @@ import { euro } from '../format.ts';
 import { runAction } from '../game/systems/game.ts';
 import { useGameStore } from '../store/gameStore.ts';
 import { colors } from '../theme.ts';
-import { Banner, Hurt, Toasts } from './Messages.tsx';
+import { Banner, Hurt, Subtitle, Toasts } from './Messages.tsx';
 import { Crosshair } from './Crosshair.tsx';
 import { GoalMarker } from './GoalMarker.tsx';
 import { Minimap } from './Minimap.tsx';
@@ -73,6 +73,7 @@ function DesktopHud() {
           <Bars />
         </Box>
         <ActionButton />
+        <Box sx={{ position: 'absolute', bottom: 142, left: 0, right: 0, display: 'flex', justifyContent: 'center' }}><Subtitle /></Box>
       </Box>
       <Toasts />
     </>

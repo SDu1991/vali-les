@@ -1,4 +1,6 @@
 import CloseIcon from '@mui/icons-material/Close';
+import ReplayIcon from '@mui/icons-material/Replay';
+import Box from '@mui/material/Box';
 import Dialog from '@mui/material/Dialog';
 import DialogContent from '@mui/material/DialogContent';
 import IconButton from '@mui/material/IconButton';
@@ -9,7 +11,9 @@ import Tabs from '@mui/material/Tabs';
 import Typography from '@mui/material/Typography';
 import type { ReactNode } from 'react';
 import { closeDialog } from '../game/systems/game.ts';
+import { useGameStore } from '../store/gameStore.ts';
 import { colors } from '../theme.ts';
+import { sayNow } from './useSpoken.ts';
 
 interface GameDialogProps {
   title: string;
@@ -58,11 +62,17 @@ export function GameDialog({ title, aside, tabs, children }: GameDialogProps) {
   );
 }
 
-/** Реплика или пояснение на светлой плашке. */
-export function Speech({ children }: { children: ReactNode }) {
+/** Реплика или пояснение на светлой плашке. voice: имя записи, если её можно послушать ещё раз. */
+export function Speech({ children, voice }: { children: ReactNode; voice?: string }) {
+  const canReplay = useGameStore((s) => s.save.voice && !s.save.muted) && voice;
   return (
-    <Paper sx={{ bgcolor: colors.birch, color: '#3b4a42', px: 2, py: 1.4, mb: 1.75, borderRadius: '14px' }}>
-      {children}
+    <Paper sx={{ bgcolor: colors.birch, color: '#3b4a42', px: 2, py: 1.4, mb: 1.75, borderRadius: '14px', display: 'flex', alignItems: 'center', gap: 1 }}>
+      <Box sx={{ flex: 1, minWidth: 0 }}>{children}</Box>
+      {canReplay && (
+        <IconButton aria-label="Послушать ещё раз" onClick={() => sayNow(voice)} sx={{ color: 'inherit', width: 44, height: 44, m: -1 }}>
+          <ReplayIcon />
+        </IconButton>
+      )}
     </Paper>
   );
 }

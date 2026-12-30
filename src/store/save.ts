@@ -96,6 +96,8 @@ export interface SaveData {
   neighbours: Partial<Record<NeighbourId, Friendship>>;
   finished: boolean;
   muted: boolean;
+  /** Включена ли озвучка: голоса соседей и мысли лесоруба. */
+  voice: boolean;
   /** Включено ли выживание. Без него нет голода, а хищники не нападают. */
   survival: boolean;
   /** Показатели тела, 0…100. */
@@ -161,6 +163,7 @@ export function createNewSave(): SaveData {
     neighbours: {},
     finished: false,
     muted: false,
+    voice: true,
     survival: true,
     vitals: { health: 100, food: 85, water: 85, stamina: 100, warmth: 100, sleep: 100 },
     bleeding: 0,

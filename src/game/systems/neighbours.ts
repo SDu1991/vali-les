@@ -4,12 +4,12 @@ import { euro } from '../../format.ts';
 import { showBanner, showToast, useGameStore } from '../../store/gameStore.ts';
 import { type Cargo, type Friendship, type SaveData } from '../../store/save.ts';
 import { sounds } from '../core/audio.ts';
-import { clock } from '../core/clock.ts';
-import { pick } from '../core/math.ts';
+import { clock, later } from '../core/clock.ts';
 import { player } from './player.ts';
 import { quad } from './quad.ts';
 import { commit, session } from './session.ts';
 import { cart, hasCart } from './wheelbarrow.ts';
+import { say } from './voice.ts';
 
 /** Соседи: их просьбы, истории и то, что из них выходит. */
 
@@ -159,6 +159,13 @@ export function grumble(): void {
   // Когда просьбы лесника выполнены, он больше не ворчит.
   if (!currentQuest(session.save, findNeighbour('arkhip'))) return;
   lastGrumble = clock.time;
-  showToast(`Лесник Архип издалека: «${pick(GRUMBLES)}»`);
+  const index = Math.floor(Math.random() * GRUMBLES.length);
+  const { x, z } = findNeighbour('arkhip');
+  // Голос слышно с его стороны, но не так тихо, как по-настоящему.
+  const far = Math.max(1, Math.hypot(x - player.x, z - player.z) / 14);
+  const place = { x: player.x + (x - player.x) / far, y: player.y + 3, z: player.z + (z - player.z) / far };
+  later(2.2, () => {
+    if (!say(`arkhip-grumble-${index}`, { place, echo: 0.9 })) showToast(`Лесник Архип издалека: «${GRUMBLES[index]}»`);
+  });
 }
 

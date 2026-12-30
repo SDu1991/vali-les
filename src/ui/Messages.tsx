@@ -2,8 +2,10 @@ import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { keyframes } from '@mui/material/styles';
+import { SPEAKER_NAMES } from '../data/voices.ts';
 import { useGameStore, type ToastKind } from '../store/gameStore.ts';
 import { colors } from '../theme.ts';
+import { LOW, SHORT } from './hudLayout.ts';
 
 const appear = keyframes`
   from { transform: translateY(14px); opacity: 0; }
@@ -42,6 +44,34 @@ export function ToastList({ limit = 4 }: { limit?: number }) {
         </Typography>
       ))}
     </Stack>
+  );
+}
+
+const emerge = keyframes`
+  from { opacity: 0; }
+`;
+
+/** Субтитры, как в кино: что говорят прямо сейчас. Мысли героя без имени, остальные подписаны. */
+export function Subtitle({ small = false }: { small?: boolean }) {
+  const subtitle = useGameStore((s) => s.subtitle);
+  const aiming = useGameStore((s) => s.target !== null);
+  if (!subtitle) return null;
+  const { who, text } = subtitle;
+  return (
+    <Typography
+      key={text} data-ui="субтитры" aria-live="polite"
+      sx={{
+        bgcolor: 'rgba(14, 20, 17, 0.72)', color: '#f4efe3', borderRadius: 1, px: 1.5, py: 0.6, maxWidth: 620,
+        fontSize: small ? 13 : 18, lineHeight: 1.3, textAlign: 'center', textWrap: 'balance',
+        animation: `${emerge} 0.2s ease-out`,
+        ...(small && { px: 1.25, py: 0.4, [SHORT]: { fontSize: 12 }, [LOW]: { fontSize: 12 } }),
+        // На маленьком телефоне подпись под прицелом важнее: реплику и так слышно.
+        ...(small && aiming && { [SHORT]: { display: 'none' }, [LOW]: { display: 'none' } }),
+      }}
+    >
+      {who !== 'hero' && <Box component="b" sx={{ color: 'secondary.main' }}>{SPEAKER_NAMES[who]}: </Box>}
+      {text}
+    </Typography>
   );
 }
 

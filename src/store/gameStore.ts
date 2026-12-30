@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { Speaker } from '../data/voices.ts';
 import type { NeighbourId } from '../data/neighbours.ts';
 import type { VitalId } from '../data/survival.ts';
 import { createNewSave, type SaveData, type Tool } from './save.ts';
@@ -82,6 +83,8 @@ interface GameStore {
   /** Крупная надпись посреди экрана. id меняется, чтобы анимация запускалась заново. */
   banner: { id: number; text: string } | null;
   hurtId: number;
+  /** Реплика, которая звучит сейчас: показывается как субтитры в кино. */
+  subtitle: { who: Speaker; text: string } | null;
   /** Снимок сохранения для магазина, журнала и заказов. */
   save: SaveData;
   /** Картинки товаров, которые движок отрисовал при загрузке. */
@@ -107,6 +110,7 @@ export const useGameStore = create<GameStore>()(() => ({
   toasts: [],
   banner: null,
   hurtId: 0,
+  subtitle: null,
   save: createNewSave(),
   thumbnails: {},
 }));

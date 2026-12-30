@@ -22,6 +22,7 @@ import { commit, currentSaw, currentTool, hasArtifact, session } from './session
 import { refreshHands } from './toolUse.ts';
 import { priceFactor } from './woods.ts';
 import { cart, isCartAtSawmill, parkCart } from './wheelbarrow.ts';
+import { heroSays } from './voice.ts';
 
 /** Деньги: продажа, заказы, покупки и заправка. */
 
@@ -83,6 +84,8 @@ export function sellAll(): void {
 
   sawmill.spin = 1.2 + launched * 0.08;
   sounds.sawmill(sawmill.spin);
+  if (bonus) heroSays('order');
+  else if (value >= 300) heroSays('bigSale');
   showToast(`Продано на ${euro(value)}`, 'good');
   commit();
 }

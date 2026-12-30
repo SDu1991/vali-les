@@ -14,8 +14,10 @@ import { burst } from './particles.ts';
 import { hurtPlayer, isSurvivalOn } from './survival.ts';
 import { collide, eyePosition, lookDirection, player } from './player.ts';
 import { quad } from './quad.ts';
-import { commit, hasArtifact, isSawInHands, session, stealth } from './session.ts';
+import { commit, hasArtifact, isRifleInHands, isSawInHands, session, stealth } from './session.ts';
 import { sounds } from '../core/audio.ts';
+import { heroSays } from './voice.ts';
+import { SEEING } from './heroTalk.ts';
 
 /** Поведение зверей: гуляют, щиплют траву, убегают от шума, а хищники нападают. */
 
@@ -283,8 +285,10 @@ function startHunt(animal: Animal): void {
   if (animal.kind.id === 'wolf' && clock.time - lastHowl > 45) {
     lastHowl = clock.time;
     sounds.howl({ x: animal.x, y: animal.y + 1, z: animal.z });
+    heroSays('wolfAttack');
     showToast('Волк взял твой след! Бей топором или беги к огню', 'warn');
   } else if (animal.kind.temper === 'guard') {
+    heroSays('guardAngry');
     showToast(`${animal.kind.name} сердится! Отойди`, 'warn');
   }
 }
@@ -387,6 +391,8 @@ function die(animal: Animal): void {
   animal.timer = 0;
   animal.speed = 0;
   hunted[animal.species] = (hunted[animal.species] ?? 0) + 1;
+  // О метком выстреле герой скажет сам, см. rifle.ts.
+  if (animal.kind.temper && !isRifleInHands()) heroSays('beastDown');
   commit();
 }
 
@@ -466,13 +472,16 @@ function move(animal: Animal, dt: number): void {
 /** Зверь попал на глаза: записываем в журнал. */
 function noticeAnimal(animal: Animal, distance: number): void {
   const { seenAnimals } = session.save;
-  if (seenAnimals[animal.species] || distance > 16) return;
+  const known = seenAnimals[animal.species];
+  if (distance > (known ? 13 : 16) || isHunting(animal)) return;
   const eye = eyePosition();
   const look = lookDirection();
   const dx = animal.x - eye.x;
   const dz = animal.z - eye.z;
   const length = Math.hypot(dx, dz) || 1;
-  if ((dx * look.x + dz * look.z) / length < 0.75) return;
+  if ((dx * look.x + dz * look.z) / length < (known ? 0.88 : 0.75)) return;
+  heroSays(SEEING[animal.kind.id]);
+  if (known) return;
   seenAnimals[animal.species] = true;
   sounds.find();
   showToast(`Встретил зверя: ${animal.kind.name.toLowerCase()}`, 'good');

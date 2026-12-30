@@ -3,10 +3,9 @@ import Button from '@mui/material/Button';
 import LinearProgress from '@mui/material/LinearProgress';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { NeighbourId, Task } from '../data/neighbours.ts';
 import { euro } from '../format.ts';
-import { pick } from '../game/core/math.ts';
 import { closeDialog } from '../game/systems/game.ts';
 import {
   currentQuest, describeTask, findNeighbour, finishQuest, friendship, giveLogs, isQuestDone, logsNearby, takeQuest,
@@ -14,6 +13,7 @@ import {
 import { currentSeason } from '../game/systems/calendar.ts';
 import { useGameStore } from '../store/gameStore.ts';
 import { GameDialog, Speech } from './GameDialog.tsx';
+import { useSpoken } from './useSpoken.ts';
 
 /** Разговор с соседом: просьба, ход дела и награда. */
 export function TalkDialog() {
@@ -33,16 +33,23 @@ function hintFor(task: Task): string {
   }
 }
 
+/** Просьбы, которые уже звучали: вслух повторяем их только по кнопке. */
+const heard = new Set<string>();
+
 function Talk({ id }: { id: NeighbourId }) {
   const save = useGameStore((s) => s.save);
   const thumbnail = useGameStore((s) => s.thumbnails[`neighbour-${id}`]);
   const [thanks, setThanks] = useState<string | null>(null);
   const neighbour = findNeighbour(id);
-  const [goodbye] = useState(() => pick(neighbour.after));
+  const [goodbye] = useState(() => Math.floor(Math.random() * neighbour.after.length));
   const quest = currentQuest(save, neighbour);
-  const { taken, progress } = friendship(save, id);
+  const { quest: number, taken, progress } = friendship(save, id);
   const done = isQuestDone(save, neighbour);
-  const words = thanks ?? (quest ? quest.ask : goodbye);
+  const words = thanks ?? (quest ? quest.ask : neighbour.after[goodbye]!);
+  const voice = thanks ? `${id}-thanks-${number - 1}` : quest ? `${id}-ask-${number}` : `${id}-after-${goodbye}`;
+  const [silent] = useState(() => (taken && heard.has(voice) ? voice : null));
+  useSpoken(voice === silent ? null : voice);
+  useEffect(() => void heard.add(voice), [voice]);
   const { task } = quest ?? {};
   const ready = task?.kind === 'logs' ? Math.min(logsNearby(task.species), task.count - progress) : 0;
 
@@ -57,7 +64,7 @@ function Talk({ id }: { id: NeighbourId }) {
         )}
         <Box sx={{ flex: 1, minWidth: 0 }}>
           <Typography variant="body2" sx={{ color: 'text.secondary', mb: 1 }}>{neighbour.about}</Typography>
-          <Speech>«{words}»</Speech>
+          <Speech voice={voice}>«{words}»</Speech>
           {!thanks && quest && task && (
             <Stack spacing={1}>
               <Typography variant="h3">{quest.title}</Typography>

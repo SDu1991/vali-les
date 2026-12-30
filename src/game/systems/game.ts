@@ -30,6 +30,8 @@ import { resetSleep, rest, updateSleep } from './sleep.ts';
 import {
   drinkFlask, eatBest, healBest, resetSurvival, updateSurvival,
 } from './survival.ts';
+import { beginStory, resetHeroTalk, updateHeroTalk } from './heroTalk.ts';
+import { hush, hushOthers, resetVoice } from './voice.ts';
 import { cart, parkCart, updateCart } from './wheelbarrow.ts';
 import { CART_SPOT } from '../world/yard.ts';
 import { currentZone, updateZone } from './zones.ts';
@@ -90,6 +92,7 @@ export function updateGame(dt: number): void {
     updateAnimals(dt);
     updateZone(dt);
     updateHud(dt);
+    updateHeroTalk(dt);
     sinceRegrowth += dt;
     if (sinceRegrowth > 3) {
       sinceRegrowth = 0;
@@ -125,12 +128,14 @@ function updateEngineSound(playing: boolean): void {
 /** Кнопка «Играть» или «Продолжить». */
 export function play(): void {
   unlockAudio(session.save.muted);
+  beginStory();
   useGameStore.setState({ screen: 'play', dialog: null });
   publishHud();
   capturePointer();
 }
 
 export function pause(): void {
+  hush();
   resetInput();
   useGameStore.setState({ screen: 'menu', dialog: null });
   releasePointer();
@@ -138,6 +143,7 @@ export function pause(): void {
 }
 
 export function openDialog(dialog: DialogId): void {
+  hush();
   resetInput();
   commit();
   useGameStore.setState({ screen: 'dialog', dialog });
@@ -145,6 +151,7 @@ export function openDialog(dialog: DialogId): void {
 }
 
 export function closeDialog(): void {
+  hushOthers();
   useGameStore.setState({ screen: 'play', dialog: null });
   publishHud();
   commit();
@@ -157,6 +164,13 @@ export function toggleSound(): void {
   commit();
 }
 
+/** Голоса соседей и мысли лесоруба. */
+export function toggleVoice(): void {
+  session.save.voice = !session.save.voice;
+  if (!session.save.voice) hush();
+  commit();
+}
+
 export function toggleSurvival(): void {
   session.save.survival = !session.save.survival;
   resetSurvival();
@@ -165,7 +179,7 @@ export function toggleSurvival(): void {
 
 /** Стирает сохранение и заново выращивает лес. */
 export function restart(): void {
-  const save = { ...createNewSave(), muted: session.save.muted, survival: session.save.survival };
+  const save = { ...createNewSave(), muted: session.save.muted, voice: session.save.voice, survival: session.save.survival };
   session.save = save;
   clearPending();
   clearWorld();
@@ -180,6 +194,8 @@ export function restart(): void {
   resetBuildings();
   resetSleep();
   resetCave();
+  resetVoice();
+  resetHeroTalk();
   quad.riding = false;
   cart.held = false;
   currentZone.index = 0;

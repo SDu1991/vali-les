@@ -30,6 +30,7 @@ import { addShake, player } from './player.ts';
 import { quad } from './quad.ts';
 import { commit, session } from './session.ts';
 import { startCutting } from './toolUse.ts';
+import { heroSays } from './voice.ts';
 
 /** Через сколько пропадает брошенный ствол. */
 const TRUNK_LIFETIME = 900;
@@ -185,6 +186,7 @@ function knockNeighbours({ tree, chain, directionX: dx, directionZ: dz }: Fallin
         : { x: dx * Math.cos(turn) - dz * Math.sin(turn), z: dx * Math.sin(turn) + dz * Math.cos(turn) };
       chain.count++;
       showBanner(`Домино ×${chain.count}!`);
+      heroSays('domino');
       fellTree(hit.tree, x, z, chain);
     });
   });
@@ -222,6 +224,7 @@ function hitPlayer({ tree, directionX: dx, directionZ: dz }: FallingTree): void 
   player.roll = 0.5 * side;
   addShake(1);
   sounds.bonk();
+  heroSays('treeOnHead');
   hurtPlayer(32, null);
   showToast('Бревном по шапке! Дерево падает в сторону подпила: сделай его и обойди', 'warn');
 }
@@ -237,6 +240,7 @@ function catchTrunk(fall: FallingTree, catcher: 'cart' | 'trailer'): void {
   if (!trunk.marks.length) removeItem('trunks', trunk);
   session.save.skill.bullseye++;
   noteDeed('bullseye', 1);
+  heroSays('bullseye');
   showBanner(catcher === 'cart' ? 'В ТАЧКУ!' : 'В ПРИЦЕП!');
   showToast('Точное попадание! Эти брёвна стоят в полтора раза дороже', 'good');
   sounds.find();
@@ -289,6 +293,8 @@ function layTrunk(fall: FallingTree, soft = false): LyingTrunk {
 function countTree(tree: Tree): void {
   const { felled, stats } = session.save;
   stats.trees++;
+  if (stats.trees === 1) heroSays('firstTree');
+  else if (crashSize(tree.radius) > 1.5 && tree.species !== SP.grandpa) heroSays('bigTree');
   felled[tree.species] = (felled[tree.species] ?? 0) + 1;
   if (felled[tree.species] === 1 && tree.species !== SP.grandpa) {
     showToast(`Новая порода в журнале: ${SPECIES[tree.species]!.name}`, 'good');

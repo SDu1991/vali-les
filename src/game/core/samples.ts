@@ -6,7 +6,7 @@ const files = import.meta.glob<string>('../../assets/sounds/*.mp3', {
 
 const buffers = new Map<string, AudioBuffer>();
 
-async function readFile(url: string): Promise<ArrayBuffer> {
+export async function readFile(url: string): Promise<ArrayBuffer> {
   if (!url.startsWith('data:')) return (await fetch(url)).arrayBuffer();
   // В сборке «одним файлом» звук лежит прямо в коде, закодированный в base64.
   const binary = atob(url.slice(url.indexOf(',') + 1));

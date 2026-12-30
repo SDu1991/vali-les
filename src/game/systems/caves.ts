@@ -5,7 +5,7 @@ import type { SupplyId } from '../../data/survival.ts';
 import { worm } from '../../data/worms.ts';
 import { showBanner, showToast } from '../../store/gameStore.ts';
 import { sounds } from '../core/audio.ts';
-import { clock } from '../core/clock.ts';
+import { clock, later } from '../core/clock.ts';
 import { approach, randomRange } from '../core/math.ts';
 import { makeWorm } from '../models/wormModels.ts';
 import { caveWorms, type CaveWorm } from '../world/caveDecor.ts';
@@ -17,6 +17,8 @@ import { quad } from './quad.ts';
 import { commit, session } from './session.ts';
 import { addSupply, countOf } from './survival.ts';
 import { releaseCart, cart } from './wheelbarrow.ts';
+import { HALL_LINES } from './heroTalk.ts';
+import { heroSays } from './voice.ts';
 
 /** Игрок в пещере: стены, темнота, факел, залы и червяки. */
 
@@ -69,7 +71,10 @@ export function updateCave(dt: number): void {
   cave.deep = cave.inside && cave.dark > 0.9 && distanceToMouth(x, y, z) > 36;
   if (cave.torch > 0) {
     cave.torch -= dt;
-    if (cave.torch <= 0) showToast('Факел догорел', 'warn');
+    if (cave.torch <= 0) {
+      showToast('Факел догорел', 'warn');
+      if (cave.dark > 0.5) heroSays('torchOut');
+    }
   }
   if (!cave.inside) return;
 
@@ -79,6 +84,7 @@ export function updateCave(dt: number): void {
   }
   if (!toldAboutDark && cave.dark > 0.6) {
     toldAboutDark = true;
+    if (!session.save.gear.lamp) heroSays('caveDark');
     if (!session.save.gear.lamp) showToast('Темно! Зажги факел: нужны ветка и спичка. Ещё светит налобный фонарь', 'warn');
   }
   untilDrip -= dt;
@@ -102,6 +108,8 @@ function nameHall(): void {
     if (seenHalls[node] || Math.hypot(hall.x - player.x, hall.y - player.y, hall.z - player.z) > hall.r + 1) continue;
     seenHalls[node] = true;
     showBanner(name);
+    const words = HALL_LINES[node];
+    if (words) later(1, () => heroSays(words));
     sounds.find();
     commit();
   }
@@ -117,6 +125,7 @@ export function lightTorch(): void {
   addSupply('matches', -1);
   cave.torch = TORCH_SECONDS;
   sounds.sizzle({ x: player.x, y: player.y + 1.4, z: player.z });
+  heroSays('torchLit');
   showToast('Факел горит', 'good');
   commit();
 }
@@ -171,6 +180,7 @@ export function catchWorm(spot: CaveWorm): void {
     addSupply(kind.id as SupplyId, 1);
     showToast(first ? `Новый червяк: ${kind.name.toLowerCase()}. Съедобный ли?` : `${kind.name}: +1`, first ? 'good' : 'info');
   }
+  if (first) heroSays('wormCaught');
   if (first) sounds.find();
   commit();
 }

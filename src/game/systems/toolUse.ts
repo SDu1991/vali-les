@@ -27,6 +27,7 @@ import { quad } from './quad.ts';
 import { cart, releaseCart } from './wheelbarrow.ts';
 import { spendStamina, swingPace } from './survival.ts';
 import { commit, currentAxe, currentSaw, currentTool, hasArtifact, isRifleInHands, isSawInHands, session } from './session.ts';
+import { heroSays, say } from './voice.ts';
 
 /** Состояние рук. По нему scene/Hands.tsx двигает топор и пилу. */
 export const hands = {
@@ -208,9 +209,12 @@ function strikeTree(target: Target & { kind: 'tree' }, depth: number, isSaw: boo
   }
 
   if (tree.species === SP.grandpa) {
-    for (const [progress, text] of GRANDPA_LINES) {
+    for (const [index, [progress, text]] of GRANDPA_LINES.entries()) {
       const firstHit = progress === 0 && previous === 0;
-      if (firstHit || (previous < progress && cutting.cut.progress >= progress)) showToast(text, 'good');
+      if (firstHit || (previous < progress && cutting.cut.progress >= progress)) {
+        const place = { x: tree.x, y: tree.y + 3, z: tree.z };
+        if (!say(`grandpa-line-${index}`, { place, echo: 0.5 })) showToast(`Дед-Дуб: «${text}»`, 'good');
+      }
     }
   }
   if (cutting.cut.progress >= 1) {
@@ -220,7 +224,10 @@ function strikeTree(target: Target & { kind: 'tree' }, depth: number, isSaw: boo
       session.save.skill.clean++;
       noteDeed('clean', 1);
     }
-    if (isPlayerInPath(tree, x, z)) showToast('Падает на тебя! В СТОРОНУ!', 'warn');
+    if (isPlayerInPath(tree, x, z)) {
+      heroSays('runFromTree');
+      showToast('Падает на тебя! В СТОРОНУ!', 'warn');
+    }
     fellTree(tree, x, z);
   }
 }

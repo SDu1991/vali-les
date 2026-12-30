@@ -17,6 +17,7 @@ import { burst } from './particles.ts';
 import { player } from './player.ts';
 import { beforeCommit, commit, session } from './session.ts';
 import { addSupply, countOf } from './survival.ts';
+import { heroSays } from './voice.ts';
 
 /** Живой лес: пни, саженцы, пустоши и цена древесины. Лес помнит всё, что с ним сделали. */
 
@@ -30,6 +31,7 @@ export function woodsChanged(tree: Tree): void {
   const after = isWaste(tree.x, tree.z);
   if (!before && after) {
     showBanner('Пустошь…');
+    heroSays('wasteland');
     showToast('Ты вырубил это место подчистую. Звери ушли, цена на древесину упала. Посади саженцы на пнях', 'warn');
   } else if (before && !after) {
     showBanner('Лес возвращается!');

@@ -8,6 +8,7 @@ import { burst } from './particles.ts';
 import { addShake, player } from './player.ts';
 import { quad } from './quad.ts';
 import { hurtPlayer } from './survival.ts';
+import { heroSays } from './voice.ts';
 
 /** Оползни: корней нет, склон не держится, и камни катятся вниз. Бывают только на пустошах. */
 
@@ -56,6 +57,7 @@ function findSlope(): { x: number; z: number } | null {
 export function startSlide(x: number, z: number): void {
   const y = groundHeight(x, z);
   showBanner('Оползень!');
+  heroSays('landslide');
   showToast('Склон без корней не держится. Отойди в сторону!', 'warn');
   sounds.crash(1.6, { x, y, z });
   addShake(0.5);

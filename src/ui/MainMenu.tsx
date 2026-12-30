@@ -2,6 +2,8 @@ import FavoriteIcon from '@mui/icons-material/Favorite';
 import FullscreenIcon from '@mui/icons-material/Fullscreen';
 import FullscreenExitIcon from '@mui/icons-material/FullscreenExit';
 import InstallMobileIcon from '@mui/icons-material/InstallMobile';
+import RecordVoiceOverIcon from '@mui/icons-material/RecordVoiceOver';
+import VoiceOverOffIcon from '@mui/icons-material/VoiceOverOff';
 import VolumeOffIcon from '@mui/icons-material/VolumeOff';
 import VolumeUpIcon from '@mui/icons-material/VolumeUp';
 import Box from '@mui/material/Box';
@@ -9,7 +11,7 @@ import Button from '@mui/material/Button';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { useEffect, useState } from 'react';
-import { play, restart, toggleSound, toggleSurvival } from '../game/systems/game.ts';
+import { play, restart, toggleSound, toggleSurvival, toggleVoice } from '../game/systems/game.ts';
 import { useGameStore } from '../store/gameStore.ts';
 import { colors } from '../theme.ts';
 import { install, toggleFullscreen, useApp } from './installApp.ts';
@@ -27,6 +29,7 @@ export function MainMenu() {
   const app = useApp();
   const survival = useGameStore((s) => s.save.survival);
   const muted = useGameStore((s) => s.save.muted);
+  const voice = useGameStore((s) => s.save.voice);
   const started = useGameStore((s) => s.save.stats.seconds > 5);
 
   return (
@@ -60,6 +63,13 @@ export function MainMenu() {
           sx={secondaryButton}
         >
           {muted ? 'Звук выключен' : 'Звук включён'}
+        </Button>
+        <Button
+          variant="contained" size="large" onClick={toggleVoice} aria-pressed={voice}
+          startIcon={voice ? <RecordVoiceOverIcon /> : <VoiceOverOffIcon />}
+          sx={secondaryButton}
+        >
+          {voice ? 'Озвучка включена' : 'Озвучка выключена'}
         </Button>
         <Button variant="contained" size="large" onClick={toggleSurvival} startIcon={<FavoriteIcon />} sx={secondaryButton}>
           {survival ? 'Выживание включено' : 'Спокойный режим'}

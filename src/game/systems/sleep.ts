@@ -12,6 +12,8 @@ import { player } from './player.ts';
 import { quad } from './quad.ts';
 import { commit, session } from './session.ts';
 import { change, isSurvivalOn } from './survival.ts';
+import { later } from '../core/clock.ts';
+import { heroSays } from './voice.ts';
 
 /** Сон: лесоруб ложится, экран гаснет, время идёт, и он встаёт отдохнувшим. */
 
@@ -114,6 +116,7 @@ function wakeUp(kind: Kind): void {
       showToast(night ? 'Доброе утро! Выспался, силы вернулись' : 'Подремал и посвежел', 'good');
     }
   }
+  later(2.4, () => heroSays(kind === 'floor' ? 'sleptOnGround' : 'slept'));
   commit();
 }
 

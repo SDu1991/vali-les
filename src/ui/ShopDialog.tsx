@@ -7,7 +7,7 @@ import Typography from '@mui/material/Typography';
 import { useState } from 'react';
 import { CLOTHES, SLOT_NAMES, clothesEffect } from '../data/clothes.ts';
 import { BAGS, GEAR, VEHICLES, type Gear } from '../data/gear.ts';
-import { SHOPKEEPER_LINES } from '../data/phrases.ts';
+import { SPEAKER_NAMES, VOICE_LINES, voiceLine } from '../data/voices.ts';
 import { SUPPLIES } from '../data/survival.ts';
 import { AXES, SAWS } from '../data/tools.ts';
 import { euro } from '../format.ts';
@@ -16,6 +16,8 @@ import { buy, itemPrice, type ShopItem } from '../game/systems/economy.ts';
 import type { SaveData } from '../store/save.ts';
 import { useGameStore } from '../store/gameStore.ts';
 import { CardGrid, Meters, compactCard, type Meter } from './CardGrid.tsx';
+import { useSpoken } from './useSpoken.ts';
+import { purchaseLine } from '../game/systems/heroTalk.ts';
 import { GameDialog, Speech } from './GameDialog.tsx';
 
 const TABS = ['Топоры', 'Бензопилы', 'Снаряжение', 'Одежда', 'Припасы', 'Техника'];
@@ -107,16 +109,24 @@ function productsFor(tab: number, save: SaveData): Product[] {
   return VEHICLES.map((v) => gearProduct(v, save));
 }
 
+/** Случайная реплика из набора, например «stepanych-line». */
+const oneOf = (set: string): string => pick(VOICE_LINES.filter(({ id }) => id.replace(/-\d+$/, '') === set)).id;
+
 export function ShopDialog() {
   const save = useGameStore((s) => s.save);
   const [tab, setTab] = useState(0);
-  const [line, setLine] = useState(() =>
-    !save.saw && save.money >= SAWS[0]!.price
-      ? 'О, при деньгах! «Соседка» как раз тебя заждалась.'
-      : pick(SHOPKEEPER_LINES),
+  const [voice, setVoice] = useState(() =>
+    !save.saw && save.money >= SAWS[0]!.price ? 'stepanych-rich-0' : oneOf('stepanych-line'),
   );
+  const [turn, setTurn] = useState(0);
+  useSpoken(voice, turn);
+  const { who, text } = voiceLine(voice)!;
+  // О большой покупке говорит сам герой, о мелочи Степаныч.
   const handleBuy = (item: ShopItem): void => {
-    if (buy(item)) setLine(pick(SHOPKEEPER_LINES));
+    if (!buy(item)) return;
+    const event = purchaseLine(item);
+    setVoice(oneOf(event ? `hero-${event}` : 'stepanych-sold'));
+    setTurn(turn + 1);
   };
 
   return (
@@ -124,7 +134,7 @@ export function ShopDialog() {
       title="Лесная лавка" aside={euro(save.money)}
       tabs={{ labels: TABS, value: tab, onChange: setTab }}
     >
-      <Speech>Степаныч: «{line}»</Speech>
+      <Speech voice={voice}>{who === 'hero' ? 'Ты' : SPEAKER_NAMES[who]}: «{text}»</Speech>
       <CardGrid>
         {productsFor(tab, save).map((product) => (
           <ProductCard key={product.image} product={product} money={save.money} onBuy={handleBuy} />

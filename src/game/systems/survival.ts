@@ -31,6 +31,9 @@ import { commit, hasArtifact, isSawInHands, session, worn } from './session.ts';
 import { releaseCart } from './wheelbarrow.ts';
 import { dropAsleep, rest } from './sleep.ts';
 import { currentZone } from './zones.ts';
+import type { HeroEvent } from '../../data/voices.ts';
+import { later } from '../core/clock.ts';
+import { heroSays, hush } from './voice.ts';
 
 /** Тело лесоруба: голод, жажда, силы, тепло, раны, еда и костры. */
 
@@ -60,6 +63,13 @@ function warnOnce(key: string, text: string, every: number, kind: ToastKind = 'w
   warned.set(key, clock.time);
   showToast(text, kind);
   return true;
+}
+
+/** Подсказка на экране, а герой говорит о том же своими словами. */
+function remind(key: string, text: string, pause: number, event: HeroEvent): boolean {
+  const shown = warnOnce(key, text, pause);
+  if (shown) heroSays(event);
+  return shown;
 }
 
 export function resetSurvival(): void {
@@ -146,14 +156,14 @@ function pulse(): void {
   if (harm) change('health', -harm);
   else if (vitals.food > 30 && vitals.water > 30) change('health', hasArtifact('amber') ? 0.9 : 0.45);
 
-  if (vitals.water < 22) warnOnce('water', 'Хочется пить. Вода есть в колодце во дворе и в болоте', 70);
-  if (vitals.food < 22) warnOnce('food', 'Живот урчит. Поищи ягоды и грибы или загляни в рюкзак', 70);
-  if (vitals.warmth < 30) warnOnce('cold', 'Холодно! Согрейся у костра', 45);
+  if (vitals.water < 22) remind('water', 'Хочется пить. Вода есть в колодце во дворе и в болоте', 70, 'thirsty');
+  if (vitals.food < 22) remind('food', 'Живот урчит. Поищи ягоды и грибы или загляни в рюкзак', 70, 'hungry');
+  if (vitals.warmth < 30) remind('cold', 'Холодно! Согрейся у костра', 45, 'cold');
   if (vitals.sleep < SLEEP.drowsy && !rest.kind) {
-    if (warnOnce('sleepy', 'Глаза слипаются. Найди кровать и выспись', 55)) sounds.yawn();
+    if (remind('sleepy', 'Глаза слипаются. Найди кровать и выспись', 55, 'sleepy')) sounds.yawn();
   }
-  if (player.exhausted) warnOnce('tired', 'Выдохся. Отдышись пару секунд', 25);
-  if (vitals.health < 28) warnOnce('health', 'Тебе плохо! Поешь, перевяжись или иди в избу', 30);
+  if (player.exhausted) remind('tired', 'Выдохся. Отдышись пару секунд', 25, 'exhausted');
+  if (vitals.health < 28) remind('health', 'Тебе плохо! Поешь, перевяжись или иди в избу', 30, 'lowHealth');
   if (vitals.health <= 0) faint();
 }
 
@@ -178,6 +188,7 @@ export function hurtPlayer(amount: number, from: { x: number; z: number } | null
     showToast('Рана кровоточит. Нужен бинт (клавиша 3 или рюкзак)', 'warn');
   }
   if (session.save.vitals.health <= 0) faint();
+  else if (from) heroSays(session.save.bleeding >= 25 ? 'bleeding' : 'hurt');
 }
 
 /** Силы кончились: Степаныч находит лесоруба и тащит в избу. */
@@ -198,6 +209,8 @@ function faint(): void {
   returnAnimalsHome();
   resetPlayer(YARD.cabin.x + 5.4, YARD.cabin.z + 1, -Math.PI / 2);
   showBlackout('Темнота…');
+  hush();
+  later(3, () => heroSays('fainted'));
   showToast(
     fee ? `Степаныч дотащил тебя до избы. За хлопоты взял ${fee} €` : 'Степаныч дотащил тебя до избы. С пустого кармана денег не взял',
     'warn',
@@ -228,6 +241,7 @@ export function useSupply(id: SupplyId): void {
   if (isWorm(id) && !save.tasted[id]) {
     save.tasted[id] = true;
     showToast(`${item.name}. ${worm(id).verdict}`, worm(id).edible ? 'good' : 'warn');
+    later(1.1, () => heroSays(worm(id).edible ? 'wormGood' : 'wormBad'));
   }
   if (item.gives?.food) sounds.eat();
   else sounds.rustle();
@@ -238,6 +252,7 @@ export function useSupply(id: SupplyId): void {
 
 function poison(seconds: number): void {
   session.save.poison = Math.max(session.save.poison, seconds);
+  heroSays('poisoned');
   showToast('Мутит… Кажется, это было лишнее. Поможет активированный уголь', 'warn');
 }
 
@@ -432,7 +447,10 @@ function updateRoasts(dt: number): void {
     roast.time += dt;
     if (before < ROAST.done && roast.time >= ROAST.done) {
       sounds.sizzle(roast.fire);
-      if (Math.hypot(roast.fire.x - player.x, roast.fire.z - player.z) < 25) showToast('Мясо готово, снимай!', 'good');
+      if (Math.hypot(roast.fire.x - player.x, roast.fire.z - player.z) < 25) {
+        showToast('Мясо готово, снимай!', 'good');
+        heroSays('cooked');
+      }
     }
     if (Math.random() < dt * 1.5) {
       burst(roast.fire.x, roast.fire.y + 1.1, roast.fire.z, { count: 1, color: 0xf4f0ea, size: 0.06, speed: 0.4, direction: [0, 1.4, 0], gravity: -0.4, life: 1.2, spread: 0.3 });

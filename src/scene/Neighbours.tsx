@@ -26,6 +26,7 @@ export function Neighbours() {
 /** Дышит, переминается и поворачивается к игроку, когда тот рядом. */
 function Person({ neighbour: { id, x, z } }: { neighbour: Neighbour }) {
   const ref = useRef<Mesh>(null!);
+  const energy = useRef(0);
   const geometry = useMemo(() => makeNeighbour(id), [id]);
   const y = useMemo(() => groundHeight(x, z), [x, z]);
   const home = id === 'kuzmich' ? 2.4 : Math.atan2(-x, -z);
@@ -37,7 +38,12 @@ function Person({ neighbour: { id, x, z } }: { neighbour: Neighbour }) {
     const goal = distance < 11 ? Math.atan2(player.x - x, player.z - z) : home + Math.sin(clock.time * 0.3) * 0.5;
     const turn = Math.atan2(Math.sin(goal - mesh.rotation.y), Math.cos(goal - mesh.rotation.y));
     mesh.rotation.y += approach(0, turn, 4, delta);
-    mesh.rotation.z = Math.sin(clock.time * 0.9 + x) * 0.012;
+    // Когда говорит, кивает и покачивается в такт словам.
+    const talking = useGameStore.getState().subtitle?.who === id ? 1 : 0;
+    energy.current = approach(energy.current, talking, 6, delta);
+    const beat = performance.now() / 1000;
+    mesh.rotation.x = energy.current * (0.03 + Math.sin(beat * 5.1) * 0.022 + Math.sin(beat * 8.3) * 0.014);
+    mesh.rotation.z = Math.sin(clock.time * 0.9 + x) * 0.012 + energy.current * Math.sin(beat * 2.3) * 0.025;
     mesh.scale.y = 1 + Math.sin(clock.time * 1.7 + x) * 0.008;
   });
   return <mesh ref={ref} geometry={geometry} material={solidMaterial} position={[x, y, z]} rotation-y={home} castShadow receiveShadow />;

@@ -7,6 +7,7 @@ import { supply } from '../../data/survival.ts';
 import { euro } from '../../format.ts';
 import { showBanner, showToast } from '../../store/gameStore.ts';
 import { sounds } from '../core/audio.ts';
+import { later } from '../core/clock.ts';
 import { approach, clamp, pick, randomRange } from '../core/math.ts';
 import { beds, containers, ladders, rooms, type Bed, type Container, type Ladder, type Room } from '../world/forestBuildings.ts';
 import { doors, structures, type Door } from '../world/structures.ts';
@@ -18,6 +19,9 @@ import { cave } from './caves.ts';
 import { player } from './player.ts';
 import { commit, session } from './session.ts';
 import { addSupply, flyToBackpack } from './survival.ts';
+import type { HeroEvent } from '../../data/voices.ts';
+import { PLACE_LINES } from './heroTalk.ts';
+import { heroSays } from './voice.ts';
 
 /** Лесные постройки: двери, лестницы, сундуки, укрытие и отметки на карте. */
 
@@ -168,6 +172,7 @@ const TOWER_SIGHT = 330;
 function lookAround(index: number): void {
   const tower = PLACES[index]!;
   if (tower.kind !== 'tower') return;
+  heroSays('towerTop');
   const { seenPlaces } = session.save;
   let count = 0;
   PLACES.forEach((place, i) => {
@@ -226,11 +231,13 @@ export function search(container: Container): void {
     found.push(count > 1 ? `${supply(item!.id).name.toLowerCase()} ×${count}` : supply(item!.id).name.toLowerCase());
   }
   showToast(`${container.name}: ${found.join(', ')}`, 'good');
+  let words: HeroEvent = 'chest';
 
   const garment = findClothes(container.place, table);
   if (garment) {
     save.clothes[garment.id] = true;
     save.worn[garment.slot] ??= garment.id;
+    words = 'garment';
     showBanner(garment.name);
     showToast(`Одежда: ${clothesEffect(garment)}. Переодеться можно в рюкзаке`, 'good');
   }
@@ -238,12 +245,14 @@ export function search(container: Container): void {
   const hidden = container.artifact ?? PLACES[container.place]!.artifact;
   if (hidden && !save.artifacts[hidden]) {
     save.artifacts[hidden] = true;
+    words = 'artifact';
     flyToHand(hidden, from);
     const { name, effect } = artifact(hidden);
     showBanner(name);
     showToast(`Артефакт! ${effect}`, 'good');
     sounds.find();
   }
+  later(0.7, () => heroSays(words));
   commit();
 }
 
@@ -282,6 +291,7 @@ function discover(): void {
   PLACES.forEach((place, i) => {
     if (seenPlaces[i] || cave.inside || Math.hypot(place.x - player.x, place.z - player.z) > 24) return;
     seenPlaces[i] = true;
+    heroSays(PLACE_LINES[place.kind]);
     showBanner(place.name);
     sounds.find();
     commit();

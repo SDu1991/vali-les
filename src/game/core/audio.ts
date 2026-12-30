@@ -25,6 +25,9 @@ interface Engine {
 }
 
 let context: AudioContext | null = null;
+/** Выход всей игры: здесь звук выключается целиком. */
+let top: GainNode;
+/** Звуки мира. Когда кто-то говорит, они становятся тише. */
 let master: GainNode;
 /** Сюда звук отправляется, чтобы получить лесное эхо. */
 let echo: GainNode;
@@ -66,8 +69,10 @@ export function unlockAudio(muted: boolean): void {
     return; // Без звука тоже можно играть.
   }
   const limiter = new DynamicsCompressorNode(context, { threshold: -14, ratio: 5, release: 0.2 });
-  master = new GainNode(context, { gain: muted ? 0 : VOLUME });
-  master.connect(limiter).connect(context.destination);
+  top = new GainNode(context, { gain: muted ? 0 : VOLUME });
+  top.connect(limiter).connect(context.destination);
+  master = new GainNode(context, { gain: 1 });
+  master.connect(top);
 
   const convolver = new ConvolverNode(context, { buffer: createForestEcho(context) });
   echo = new GainNode(context, { gain: 0.8 });
@@ -106,7 +111,7 @@ function createEngine(ctx: AudioContext): void {
 }
 
 export function setMuted(muted: boolean): void {
-  if (context) master.gain.value = muted ? 0 : VOLUME;
+  if (context) top.gain.value = muted ? 0 : VOLUME;
 }
 
 export function setEngine(frequency: number, cutoff: number, volume: number): void {
@@ -137,20 +142,43 @@ export function moveListener(x: number, y: number, z: number, lookX: number, loo
 }
 
 /** Куда подключить источник: прямо к игроку или через точку в мире. */
-export function output(place: Place | null, reach = 6, wet = 0.25): AudioNode {
+export function output(place: Place | null, reach = 6, wet = 0.25, bus: AudioNode = master): AudioNode {
   const input = new GainNode(context!, { gain: 1 });
   if (place) {
     const panner = new PannerNode(context!, {
       panningModel: 'HRTF', distanceModel: 'inverse', refDistance: reach, rolloffFactor: 1.15,
       positionX: place.x, positionY: place.y, positionZ: place.z,
     });
-    input.connect(panner).connect(master);
+    input.connect(panner).connect(bus);
     if (wet) panner.connect(new GainNode(context!, { gain: wet })).connect(echo);
   } else {
-    input.connect(master);
+    input.connect(bus);
     if (wet) input.connect(new GainNode(context!, { gain: wet })).connect(echo);
   }
   return input;
+}
+
+/** Во сколько раз тише становится лес, пока звучит речь. */
+const DUCKING = 0.5;
+
+/** Проигрывает реплику поверх притихшего леса. Возвращает функцию, которая её обрывает. */
+export function playSpeech(buffer: AudioBuffer, place: Place | null, wet: number, volume = 1): () => void {
+  const ctx = context!;
+  const source = new AudioBufferSourceNode(ctx, { buffer });
+  const gain = new GainNode(ctx, { gain: volume });
+  source.connect(gain).connect(output(place, 9, wet, top));
+  master.gain.setTargetAtTime(DUCKING, ctx.currentTime, 0.09);
+  source.start();
+  return () => {
+    // Обрываем мягко, без щелчка.
+    gain.gain.setTargetAtTime(0, ctx.currentTime, 0.03);
+    source.stop(ctx.currentTime + 0.15);
+  };
+}
+
+/** Речь закончилась: лес снова слышен в полную силу. */
+export function endDucking(): void {
+  if (context) master.gain.setTargetAtTime(1, context.currentTime, 0.35);
 }
 
 interface SampleOptions {

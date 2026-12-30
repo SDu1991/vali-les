@@ -2,12 +2,15 @@ import { Quaternion, Vector3 } from 'three';
 import { showToast } from '../../store/gameStore.ts';
 import { sounds } from '../core/audio.ts';
 import { clock, later } from '../core/clock.ts';
-import { pick, randomRange, smoothstep } from '../core/math.ts';
+import { randomRange, smoothstep } from '../core/math.ts';
 import { groundHeight } from '../world/terrain.ts';
 import { parts, structures, type Matter, type Part, type Structure } from '../world/structures.ts';
 import { burst } from './particles.ts';
 import { player } from './player.ts';
+import { YARD } from '../world/yard.ts';
 import { session } from './session.ts';
+import { STEPANYCH_GRUMBLES } from '../../data/phrases.ts';
+import { say } from './voice.ts';
 
 /**
  * Разрушение построек. Удар ломает деталь, она отлетает и падает по законам физики.
@@ -52,10 +55,6 @@ const DUST: Record<Matter, number[]> = {
   wood: [0xd9b184, 0xb98a5e, 0xf0d9b4], metal: [0xc8d2d8, 0xffd98a], glass: [0xe6f8fc, 0xffffff], stone: [0xc9c9c4, 0xa9a9a4],
 };
 
-const GRUMBLES = [
-  'Эй! Я это чинить буду!', 'Дерева в лесу мало, что ли?', 'Топор дали, а ума нет.',
-  'Это была моя любимая доска.', 'Запишу на твой счёт!',
-];
 let lastGrumble = -60;
 
 /** Бьёт по детали. Возвращает true, если она сломалась. */
@@ -79,7 +78,11 @@ export function damagePart(part: Part, amount: number, from: Vector3, force = 1)
   settle(part);
   if (!part.structure.wild && clock.time - lastGrumble > 40) {
     lastGrumble = clock.time;
-    later(0.6, () => showToast(`Степаныч: «${pick(GRUMBLES)}»`));
+    const index = Math.floor(Math.random() * STEPANYCH_GRUMBLES.length);
+    const place = { x: YARD.shop.x, y: 2, z: YARD.shop.z };
+    later(0.6, () => {
+      if (!say(`stepanych-grumble-${index}`, { place, echo: 0.3 })) showToast(`Степаныч: «${STEPANYCH_GRUMBLES[index]}»`);
+    });
   }
   return true;
 }

@@ -5,6 +5,10 @@ import { later } from '../core/clock.ts';
 import { zoneAt } from '../world/terrain.ts';
 import { player } from './player.ts';
 import { commit, session } from './session.ts';
+import { GRANDPA_HELLO } from '../../data/phrases.ts';
+import { grandpaTree } from '../world/forest.ts';
+import { ZONE_LINES } from './heroTalk.ts';
+import { heroSays, say } from './voice.ts';
 
 /** В каком лесу сейчас игрок. */
 export const currentZone = { index: 0 };
@@ -31,9 +35,14 @@ function enterZone(zone: number): void {
     showBanner(ZONES[zone]!.name);
     showToast('Новые породы отмечены в журнале', 'good');
     sounds.find();
+    const words = ZONE_LINES[zone];
+    if (words) later(1.2, () => heroSays(words));
     commit();
   }
   if (zone === ZONE.grandpa && !save.finished && save.saw < 3) {
-    later(1.8, () => showToast('Дед-Дуб: «Кхе-кхе. Кто там топчет мои корни?»', 'good'));
+    later(1.8, () => {
+      const place = { x: grandpaTree.x, y: grandpaTree.y + 3, z: grandpaTree.z };
+      if (!say('grandpa-hello-0', { place, echo: 0.5 })) showToast(`Дед-Дуб: «${GRANDPA_HELLO}»`, 'good');
+    });
   }
 }

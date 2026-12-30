@@ -15,7 +15,7 @@ import { useGameStore } from '../store/gameStore.ts';
 import { colors } from '../theme.ts';
 import { MenuButtons } from './HudButtons.tsx';
 import { Minimap } from './Minimap.tsx';
-import { ToastList } from './Messages.tsx';
+import { Subtitle, ToastList } from './Messages.tsx';
 import { ButtonCluster, JoystickPad, TouchSurface } from './TouchControls.tsx';
 import { VitalAlerts, Vitals } from './Vitals.tsx';
 import { LOW, NARROW, SHORT, WIDE, hudLayout } from './hudLayout.ts';
@@ -31,6 +31,7 @@ import { useAnimatedNumber } from './useAnimatedNumber.ts';
  *   задача
  *   сообщения
  *   (лес)                      (лес)
+ *   субтитры                               субтитры
  *   действие                   джойстик    действие    кнопки
  *   джойстик    кнопки
  */
@@ -110,7 +111,10 @@ export function MobileHud() {
             [WIDE]: { gridTemplateAreas: '"pad action cluster"' },
           }}
         >
-          <Box ref={action} sx={{ gridArea: 'action', justifySelf: 'center', minWidth: 0, maxWidth: '100%' }}><ActionChip /></Box>
+          <Stack ref={action} spacing={0.75} sx={{ gridArea: 'action', justifySelf: 'center', alignItems: 'center', minWidth: 0, maxWidth: '100%' }}>
+            <Subtitle small />
+            <ActionChip />
+          </Stack>
           <Box data-ui="джойстик" sx={{ gridArea: 'pad', [WIDE]: { ml: 1 } }}><JoystickPad /></Box>
           <Box ref={controls} sx={{ gridArea: 'cluster' }}><ButtonCluster /></Box>
         </Box>

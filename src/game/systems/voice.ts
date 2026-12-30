@@ -67,7 +67,7 @@ async function start(line: VoiceLine, priority: Priority, { place = null, echo =
   if (buffer) {
     seconds = buffer.duration;
     // Герой в пещере отзывается эхом от стен.
-    mine.stop = playSpeech(buffer, place, line.who !== 'hero' ? echo : cave.inside ? 0.4 : priority === 3 ? 0.14 : 0.04);
+    mine.stop = playSpeech(buffer, place, line.who !== 'hero' ? echo : cave.inside ? 0.4 : priority === 3 ? 0.14 : 0.04, 4.0);
   }
   useGameStore.setState({ subtitle: { who: line.who, text: line.text } });
   timer = window.setTimeout(finish, seconds * 1000);

@@ -1,3 +1,4 @@
+import type { AnimalId } from '../data/animals.ts';
 import type { BufferGeometry, Quaternion, Vector3 } from 'three';
 import { create } from 'zustand';
 import type { TrunkCut } from '../game/models/trunkCut.ts';
@@ -96,6 +97,7 @@ export type LooseContent =
   | { kind: 'log'; species: number; weight: number; price: number }
   | { kind: 'find'; find: number }
   | { kind: 'meat'; count: number }
+  | { kind: 'trophy'; legend: AnimalId }
   | { kind: 'acorn' };
 
 /** Бревно или находка, которые лежат на земле и ждут, пока их подберут. */
@@ -161,6 +163,7 @@ export interface Campfire {
 export interface Roast {
   id: number;
   fire: Campfire;
+  what: 'rawMeat' | 'rawFish';
   /** Место вокруг костра, 0…3. */
   slot: number;
   /** Сколько секунд жарится. */

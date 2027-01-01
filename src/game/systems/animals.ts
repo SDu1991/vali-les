@@ -9,7 +9,9 @@ import { isWaste } from '../world/plots.ts';
 import { clock } from '../core/clock.ts';
 import { daylight } from './daylight.ts';
 import { distanceToFire, nearestFire } from './fires.ts';
-import { dropMeat } from './logs.ts';
+import { hurtDog, type Dog } from './dog.ts';
+import { isLegendOut, legendFallen, legendFightStarted, usePower } from './legends.ts';
+import { dropMeat, dropTrophy } from './logs.ts';
 import { burst } from './particles.ts';
 import { hurtPlayer, isSurvivalOn } from './survival.ts';
 import { collide, eyePosition, lookDirection, player } from './player.ts';
@@ -64,6 +66,8 @@ export interface Animal {
   hitAt: number;
   /** Укусил ли уже в этом прыжке. */
   bitten: boolean;
+  /** Собака, на которую зверь отвлёкся от игрока. */
+  foe: Dog | null;
 }
 
 /** Дальше этого расстояния зверь замирает и не рисуется, м. */
@@ -108,7 +112,7 @@ function settle(): Animal[] {
           id: list.length, species, kind, homeX: x, homeZ: z, x, z, y: groundHeight(x, z),
           yaw, targetYaw: yaw, targetX: x, targetZ: z, speed: 0, mood: 'graze', timer: random() * 6,
           step: random() * TAU, gaze: 0, dangerX: 0, dangerZ: 0, active: false, near: false,
-          health: kind.health ?? 0, anger: 0, pushX: 0, pushZ: 0, hitAt: -9, bitten: false,
+          health: kind.health ?? 0, anger: 0, pushX: 0, pushZ: 0, hitAt: -9, bitten: false, foe: null,
         });
       }
     }
@@ -145,6 +149,7 @@ function flee(animal: Animal, x: number, z: number, seconds: number): void {
 /** Игрок потерял сознание или начал заново: звери успокаиваются. */
 export function returnAnimalsHome(): void {
   for (const animal of animals) {
+    animal.foe = null;
     Object.assign(animal, {
       x: animal.homeX, z: animal.homeZ, y: groundHeight(animal.homeX, animal.homeZ),
       mood: 'graze', speed: 0, timer: randomRange(1, 6), health: animal.kind.health ?? 0, anger: 0, pushX: 0, pushZ: 0,
@@ -156,7 +161,7 @@ export function updateAnimals(dt: number): void {
   for (const animal of animals) {
     const distance = Math.hypot(animal.x - player.x, animal.z - player.z);
     // С пустоши звери уходят, но не исчезают на глазах.
-    const gone = isWaste(animal.homeX, animal.homeZ) && animal.mood !== 'dead' && (!animal.active || distance > 42);
+    const gone = (animal.kind.legend && animal.mood !== 'dead' && !isLegendOut(animal)) || isWaste(animal.homeX, animal.homeZ) && animal.mood !== 'dead' && (!animal.active || distance > 42);
     animal.active = distance < ACTIVE_DISTANCE && !gone;
     animal.near = animal.active && distance < 35;
     if (animal.mood === 'dead') {
@@ -184,13 +189,18 @@ function think(animal: Animal, distance: number, dt: number): void {
   if (kind.temper && isSurvivalOn()) fight(animal, distance, dt);
   else if (kind.shyDistance > 0 && distance < alarm) flee(animal, player.x, player.z, 2);
   const toPlayer = Math.atan2(animal.x - player.x, animal.z - player.z);
+  if (animal.foe && (animal.foe.down || !animal.foe.active)) animal.foe = null;
+  const { foe } = animal;
+  if (kind.legend && isHunting(animal)) usePower(animal, distance, dt);
 
   switch (animal.mood) {
     case 'hunt':
     case 'windup':
     case 'lunge':
     case 'retreat':
-      attack(animal, distance, toPlayer, dt);
+      // Если собака вцепилась, зверь разбирается с ней.
+      if (foe) attack(animal, Math.hypot(animal.x - foe.x, animal.z - foe.z), Math.atan2(animal.x - foe.x, animal.z - foe.z), dt);
+      else attack(animal, distance, toPlayer, dt);
       break;
     case 'flee': {
       const away = Math.atan2(animal.dangerX - animal.x, animal.dangerZ - animal.z);
@@ -242,6 +252,7 @@ const SAFE_YARD = 30;
 const FIRE_FEAR = 7;
 
 let lastHowl = -60;
+let lastLegend = -60;
 
 /** Решает, пора ли нападать или отступить. */
 function fight(animal: Animal, distance: number, dt: number): void {
@@ -251,18 +262,19 @@ function fight(animal: Animal, distance: number, dt: number): void {
   const hunting = isHunting(animal);
   const fire = nearestFire(animal.x, animal.z);
   const safe =
-    quad.riding || Math.hypot(player.x, player.z) < SAFE_YARD || distanceToFire() < FIRE_FEAR - 1.5 ||
+    quad.riding || Math.hypot(player.x, player.z) < SAFE_YARD || (!kind.legend?.fearless && distanceToFire() < FIRE_FEAR - 1.5) ||
     waterDepth(player.x, player.z) > 0.6 || isOutOfReach();
   // Раненый хищник спасается, а кабан и медведь дерутся до конца.
-  const scared = kind.temper === 'hunter' && animal.health < kind.health! * 0.28;
+  const scared = kind.temper === 'hunter' && !kind.legend && animal.health < kind.health! * 0.28;
 
-  if (fire.fire.fuel > 0 && fire.distance < FIRE_FEAR) {
+  if (!kind.legend?.fearless && fire.fire.fuel > 0 && fire.distance < FIRE_FEAR) {
     flee(animal, fire.fire.x, fire.fire.z, 2);
     return;
   }
   if (animal.mood === 'flee') return;
   if (hunting && (safe || scared)) {
     animal.anger = 0;
+    animal.foe = null;
     flee(animal, player.x, player.z, scared ? 8 : 3);
     return;
   }
@@ -278,11 +290,18 @@ function fight(animal: Animal, distance: number, dt: number): void {
 export const isHunting = (animal: Animal): boolean =>
   animal.mood === 'hunt' || animal.mood === 'windup' || animal.mood === 'lunge' || animal.mood === 'retreat';
 
-function startHunt(animal: Animal): void {
+/** Хищник или сердитый зверь: на таких собака лает. */
+export const isScary = (animal: Animal): boolean => animal.kind.temper !== undefined;
+export const startFleeing = (animal: Animal, x: number, z: number, seconds: number): void => flee(animal, x, z, seconds);
+
+export function startHunt(animal: Animal): void {
   animal.mood = 'hunt';
   animal.timer = 0;
   sounds.animal(animal.kind.id, animal.x, animal.y, animal.z);
-  if (animal.kind.id === 'wolf' && clock.time - lastHowl > 45) {
+  if (animal.kind.legend) {
+    if (clock.time - lastLegend > 40) legendFightStarted();
+    lastLegend = clock.time;
+  } else if (animal.kind.id === 'wolf' && clock.time - lastHowl > 45) {
     lastHowl = clock.time;
     sounds.howl({ x: animal.x, y: animal.y + 1, z: animal.z });
     heroSays('wolfAttack');
@@ -295,7 +314,8 @@ function startHunt(animal: Animal): void {
 
 function attack(animal: Animal, distance: number, toPlayer: number, dt: number): void {
   const { kind } = animal;
-  const reach = kind.radius + 2.3;
+  const charge = kind.legend?.charge;
+  const reach = charge?.from ?? kind.radius + 2.3;
   switch (animal.mood) {
     case 'hunt': {
       const busy = animals.filter((other) => other !== animal && other.active && (other.mood === 'windup' || other.mood === 'lunge')).length;
@@ -318,16 +338,17 @@ function attack(animal: Animal, distance: number, toPlayer: number, dt: number):
       animal.targetYaw = toPlayer;
       if (animal.timer <= 0) {
         animal.mood = 'lunge';
-        animal.timer = 0.42;
+        animal.timer = charge?.seconds ?? 0.42;
         animal.bitten = false;
       }
       break;
     case 'lunge':
       // Вплотную тормозит, чтобы не пролететь сквозь игрока.
-      animal.speed = distance < kind.radius + 0.8 ? 0 : 9.5;
-      if (!animal.bitten && distance < kind.radius + 0.95 && player.y - animal.y < 1.1) {
+      animal.speed = distance < kind.radius + 0.8 ? 0 : charge?.speed ?? 9.5;
+      if (!animal.bitten && distance < kind.radius + 0.95 && (animal.foe ?? player).y - animal.y < 1.1) {
         animal.bitten = true;
-        hurtPlayer(kind.damage!, animal, kind.temper === 'hunter' ? 0.35 : 0.15);
+        if (animal.foe) hurtDog(animal.foe, kind.damage!, animal);
+        else hurtPlayer(kind.damage!, animal, kind.temper === 'hunter' ? 0.35 : 0.15);
       }
       if (animal.timer <= 0) {
         animal.mood = 'retreat';
@@ -341,22 +362,25 @@ function attack(animal: Animal, distance: number, toPlayer: number, dt: number):
       if (animal.timer <= 0) {
         if (kind.temper === 'guard' && animal.anger <= 0) startWalking(animal);
         else animal.mood = 'hunt';
+        // Через раз вспоминает, что главный тут человек.
+        if (Math.random() < 0.3) animal.foe = null;
       }
       break;
   }
 }
 
-/** Игрок попал по зверю топором или пилой. */
-export function hitAnimal(animal: Animal, damage: number, isSaw = false): void {
+/** Удар по зверю: топор, пила, пуля или укус собаки. from: кто ударил. */
+export function hitAnimal(animal: Animal, damage: number, isSaw = false, from: { x: number; z: number } = player): void {
   if (animal.mood === 'dead') return;
   const { kind } = animal;
-  animal.health -= damage * (hasArtifact('bearClaw') ? 1.33 : 1);
+  const byDog = from !== player;
+  animal.health -= damage * (hasArtifact('bearClaw') && !byDog ? 1.33 : 1) * (kind.legend?.hide ?? 1);
   const fresh = clock.time - animal.hitAt > 0.25;
   animal.hitAt = clock.time;
-  const distance = Math.hypot(animal.x - player.x, animal.z - player.z) || 1;
-  const push = (isSaw ? 0.6 : 5.5) / (0.6 + kind.radius);
-  animal.pushX += ((animal.x - player.x) / distance) * push;
-  animal.pushZ += ((animal.z - player.z) / distance) * push;
+  const distance = Math.hypot(animal.x - from.x, animal.z - from.z) || 1;
+  const push = (isSaw ? 0.6 : byDog ? 2.5 : 5.5) / (0.6 + kind.radius);
+  animal.pushX += ((animal.x - from.x) / distance) * push;
+  animal.pushZ += ((animal.z - from.z) / distance) * push;
   if (fresh) {
     sounds.hit(animal);
     sounds.animal(kind.id, animal.x, animal.y, animal.z);
@@ -368,13 +392,15 @@ export function hitAnimal(animal: Animal, damage: number, isSaw = false): void {
     return;
   }
   if (!kind.temper || !isSurvivalOn()) {
-    flee(animal, player.x, player.z, 6);
+    flee(animal, from.x, from.z, 6);
     return;
   }
+  // Хозяин бьёт больнее собаки: зверь оборачивается к нему.
+  if (!byDog && Math.random() < 0.5) animal.foe = null;
   animal.anger = 14;
   // Удар сбивает прыжок, но не медведю и не лосю.
   if (!isHunting(animal)) startHunt(animal);
-  else if (animal.mood === 'windup' && kind.radius < 0.6 && !isSaw) {
+  else if (animal.mood === 'windup' && kind.radius < 0.6 && !kind.legend && !isSaw) {
     animal.mood = 'retreat';
     animal.timer = 0.7;
   }
@@ -391,6 +417,12 @@ function die(animal: Animal): void {
   animal.timer = 0;
   animal.speed = 0;
   hunted[animal.species] = (hunted[animal.species] ?? 0) + 1;
+  animal.foe = null;
+  if (animal.kind.legend) {
+    legendFallen(animal);
+    commit();
+    return;
+  }
   // О метком выстреле герой скажет сам, см. rifle.ts.
   if (animal.kind.temper && !isRifleInHands()) heroSays('beastDown');
   commit();
@@ -403,21 +435,26 @@ function lieDead(animal: Animal, distance: number, dt: number): void {
     burst(animal.x, animal.y + 0.4, animal.z, {
       count: 22, color: [0xffffff, 0xf0e6d6], size: 0.16, speed: 1.8, gravity: -0.4, life: 0.9, drag: 2, spread: animal.kind.radius,
     });
+    if (animal.kind.legend) dropTrophy(animal.kind.id, animal.x, animal.z);
     if (animal.kind.meat) dropMeat(animal.kind.meat, animal.x, animal.z);
   }
   if (animal.timer >= LIE) {
     animal.active = animal.near = false;
     const homeFar = Math.hypot(player.x - animal.homeX, player.z - animal.homeZ) > 60;
-    if (animal.timer > RESPAWN && homeFar && distance > 60) revive(animal);
+    if (!animal.kind.legend && animal.timer > RESPAWN && homeFar && distance > 60) revive(animal);
   }
 }
 
-function revive(animal: Animal): void {
+/** Ставит зверя в точку живым и здоровым. */
+export function placeAnimal(animal: Animal, x: number, z: number): void {
+  animal.foe = null;
   Object.assign(animal, {
-    x: animal.homeX, z: animal.homeZ, y: groundHeight(animal.homeX, animal.homeZ), mood: 'graze', timer: 2,
+    x, z, y: groundHeight(x, z), mood: 'graze', timer: 2, speed: 0,
     health: animal.kind.health ?? 0, anger: 0,
   });
 }
+
+const revive = (animal: Animal): void => placeAnimal(animal, animal.homeX, animal.homeZ);
 
 function startGrazing(animal: Animal): void {
   animal.mood = 'graze';
@@ -429,7 +466,7 @@ function startWalking(animal: Animal): void {
   animal.timer = randomRange(5, 12);
   for (let attempt = 0; attempt < 8; attempt++) {
     const angle = Math.random() * TAU;
-    const r = randomRange(4, HOME_RADIUS);
+    const r = randomRange(4, animal.kind.legend ? 46 : HOME_RADIUS);
     animal.targetX = animal.homeX + Math.cos(angle) * r;
     animal.targetZ = animal.homeZ + Math.sin(angle) * r;
     if (suits(animal.kind, animal.targetX, animal.targetZ)) return;
@@ -480,7 +517,7 @@ function noticeAnimal(animal: Animal, distance: number): void {
   const dz = animal.z - eye.z;
   const length = Math.hypot(dx, dz) || 1;
   if ((dx * look.x + dz * look.z) / length < (known ? 0.88 : 0.75)) return;
-  heroSays(SEEING[animal.kind.id]);
+  if (!animal.kind.legend) heroSays(SEEING[animal.kind.id]);
   if (known) return;
   seenAnimals[animal.species] = true;
   sounds.find();

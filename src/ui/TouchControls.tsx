@@ -1,5 +1,6 @@
 import AdjustIcon from '@mui/icons-material/Adjust';
 import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
+import BugReportIcon from '@mui/icons-material/BugReport';
 import BuildIcon from '@mui/icons-material/Build';
 import SwapHorizIcon from '@mui/icons-material/SwapHoriz';
 import Box from '@mui/material/Box';
@@ -31,6 +32,8 @@ export function ButtonCluster() {
   const isRifle = useGameStore((s) => s.hud.tool === 'rifle');
   const canFix = useGameStore((s) => s.hud.canFix);
   const riding = useGameStore((s) => s.hud.riding);
+  const swimming = useGameStore((s) => s.hud.swimming);
+  const isRod = useGameStore((s) => s.hud.tool === 'rod');
   return (
     <Box
       sx={{
@@ -41,11 +44,12 @@ export function ButtonCluster() {
         [TINY]: { gap: 0.5, gridTemplateColumns: 'repeat(3, 44px)', gridTemplateRows: 'repeat(3, 44px)' },
       }}
     >
-      <Box sx={{ gridArea: '2 / 2 / 4 / 4' }}><AttackButton /></Box>
-      {!riding && <RoundButton label="Прыжок" area="3 / 1" onPress={jump}><ArrowUpwardIcon /></RoundButton>}
-      {isRifle && !riding && <RoundButton label="Прицелиться" area="2 / 1" onPress={toggleAim}><AdjustIcon /></RoundButton>}
-      {canSwitch && !riding && <RoundButton label="Сменить инструмент" area="1 / 2" onPress={switchTool}><SwapHorizIcon /></RoundButton>}
-      {canFix && !riding && <RoundButton label="Наточить, заправить или зарядить" area="1 / 3" onPress={fixTool}><BuildIcon /></RoundButton>}
+      <Box sx={{ gridArea: '2 / 2 / 4 / 4' }}>{swimming ? <DiveButton /> : <AttackButton />}</Box>
+      {swimming && <HoldButton label="Всплыть" area="3 / 1" code="Space"><ArrowUpwardIcon /></HoldButton>}
+      {!riding && !swimming && <RoundButton label="Прыжок" area="3 / 1" onPress={jump}><ArrowUpwardIcon /></RoundButton>}
+      {isRifle && !riding && !swimming && <RoundButton label="Прицелиться" area="2 / 1" onPress={toggleAim}><AdjustIcon /></RoundButton>}
+      {canSwitch && !riding && !swimming && <RoundButton label="Сменить инструмент" area="1 / 2" onPress={switchTool}><SwapHorizIcon /></RoundButton>}
+      {canFix && !riding && !swimming && <RoundButton label={isRod ? 'Сменить наживку' : 'Наточить, заправить или зарядить'} area="1 / 3" onPress={fixTool}>{isRod ? <BugReportIcon /> : <BuildIcon />}</RoundButton>}
     </Box>
   );
 }
@@ -167,12 +171,14 @@ const roundStyle: SxProps<Theme> = {
 
 const AXE_ICON = 'M5 21 15 8M12 5l3-2c3 0 6 3 6 7l-4 1z';
 const GUN_ICON = 'M2 9h19M21 9v3h-9l-2 3H7l-2 5H2l2-8';
+const ROD_ICON = 'M4 21 19 3v10a3 3 0 1 1-6 0v-1';
+const DIVE_ICON = 'M12 4v11M7 11l5 5 5-5M3 20c2-1.6 4-1.6 6 0s4 1.6 6 0 4-1.6 6 0';
 const HORN_ICON = 'M4 10v4h4l6 4V6l-6 4zM18 9c1.4 1.6 1.4 4.4 0 6';
 
 /** Кнопку удара можно держать и одновременно водить пальцем, чтобы целиться. */
 function AttackButton() {
   const riding = useGameStore((s) => s.hud.riding);
-  const isRifle = useGameStore((s) => s.hud.tool === 'rifle');
+  const tool = useGameStore((s) => s.hud.tool);
   const release = (): void => {
     input.attack = false;
   };
@@ -194,8 +200,35 @@ function AttackButton() {
       }}
     >
       <SvgIcon sx={{ fontSize: 46 }}>
-        <path d={isRifle && !riding ? GUN_ICON : riding ? HORN_ICON : AXE_ICON} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+        <path d={riding ? HORN_ICON : tool === 'rifle' ? GUN_ICON : tool === 'rod' ? ROD_ICON : AXE_ICON} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
       </SvgIcon>
+    </Box>
+  );
+}
+
+/** Пока палец на кнопке, зажата клавиша. */
+const hold = (code: string, on: boolean): void => void (on ? input.keys.add(code) : input.keys.delete(code));
+
+/** Нырнуть: держишь и одновременно водишь пальцем, чтобы смотреть. */
+function DiveButton() {
+  useEffect(() => () => hold('KeyC', false), []);
+  const drag = useDrag({ start: () => hold('KeyC', true), move: (dx, dy) => addLook(dx, dy, 0.0052), end: () => hold('KeyC', false) });
+  return (
+    <Box
+      component="button" type="button" aria-label="Нырнуть" data-ui="нырнуть" {...drag}
+      sx={{ ...roundStyle, width: '100%', height: '100%', bgcolor: '#5fb7c4', color: '#0f2b33', '&:active': { bgcolor: '#8fdbe4' } }}
+    >
+      <SvgIcon sx={{ fontSize: 46 }}><path d={DIVE_ICON} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" /></SvgIcon>
+    </Box>
+  );
+}
+
+function HoldButton({ label, area, code, children }: { label: string; area: string; code: string; children: React.ReactNode }) {
+  useEffect(() => () => hold(code, false), [code]);
+  const drag = useDrag({ start: () => hold(code, true), move: () => {}, end: () => hold(code, false) });
+  return (
+    <Box component="button" type="button" aria-label={label} data-ui={label} {...drag} sx={{ ...roundStyle, gridArea: area, bgcolor: colors.glass, color: 'text.primary', '&:active': { bgcolor: colors.firLight } }}>
+      {children}
     </Box>
   );
 }

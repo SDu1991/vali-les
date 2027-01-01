@@ -7,7 +7,7 @@ import { ZONE } from '../../data/zones.ts';
 import { clock } from '../core/clock.ts';
 import { pick, randomRange } from '../core/math.ts';
 import { warmUpSpeech } from '../core/speech.ts';
-import { groundHeight, waterDepth } from '../world/terrain.ts';
+import { groundHeight } from '../world/terrain.ts';
 import { cave } from './caves.ts';
 import { daylight } from './daylight.ts';
 import { player } from './player.ts';
@@ -22,6 +22,7 @@ import type { ShopItem } from './economy.ts';
 export const SEEING: Record<AnimalId, HeroEvent> = {
   hare: 'seeHare', hedgehog: 'seeHedgehog', squirrel: 'seeSquirrel', fox: 'seeFox', deer: 'seeDeer', boar: 'seeBoar',
   frog: 'seeFrog', duck: 'seeDuck', beaver: 'seeBeaver', wolf: 'seeWolf', bear: 'seeBear', moose: 'seeMoose',
+  whiteWolf: 'legendNear', oldBear: 'legendNear', ironBoar: 'legendNear', moonMoose: 'legendNear', fireFox: 'legendNear',
 };
 
 export const ZONE_LINES: Partial<Record<number, HeroEvent>> = {
@@ -44,6 +45,8 @@ export function purchaseLine(item: ShopItem): HeroEvent | null {
     case 'saw': return item.level === 1 ? 'buySaw' : item.level === SAWS.length ? 'buySawBest' : 'buySawBetter';
     case 'axe': return 'buyAxe';
     case 'bag': return 'buyBag';
+    case 'rod': return 'buyRod';
+    case 'dog': return 'buyDog';
     case 'clothes': return 'buyClothes';
     case 'supply': return null;
     case 'gear':
@@ -105,7 +108,6 @@ function noticeSurroundings(): void {
   const { save } = session;
   if (cave.inside && cave.deep && !wasInCave) heroSays('caveInside');
   wasInCave = cave.inside && cave.deep;
-  if (!quad.riding && !cave.inside && waterDepth(player.x, player.z) > 0.9 && player.y - groundHeight(player.x, player.z) < 1) heroSays('swim');
   if (isSawInHands() && save.fuel <= 0) heroSays('noFuel');
   else if (!isRifleInHands() && !isSawInHands() && save.sharpness < 14) heroSays('bluntAxe');
 }

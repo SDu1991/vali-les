@@ -4,7 +4,7 @@ import { WORMS, type WormId } from './worms.ts';
 
 export type SupplyId =
   | 'berries' | 'mushrooms' | 'toadstool' | 'rawMeat' | 'friedMeat' | 'burntMeat' | 'bread' | 'stew'
-  | 'bandage' | 'medkit' | 'coal' | 'matches' | 'stick' | 'cartridges' | 'sapling'
+  | 'rawFish' | 'friedFish' | 'earthworm' | 'bandage' | 'medkit' | 'coal' | 'matches' | 'stick' | 'cartridges' | 'sapling'
   | Exclude<WormId, 'crystalWorm'>;
 
 export type VitalId = 'health' | 'food' | 'water' | 'stamina' | 'warmth' | 'sleep';
@@ -47,6 +47,18 @@ export const SUPPLIES: Supply[] = [
   {
     id: 'friedMeat', name: 'Жареное мясо', verb: 'Съесть', gives: { food: 42, stamina: 60, health: 14, warmth: 12 },
     description: 'Горячее, с дымком. Возвращает силы и здоровье.',
+  },
+  {
+    id: 'rawFish', name: 'Кусок рыбы', verb: 'Съесть сырым', gives: { food: 8 }, poison: 0.45,
+    description: 'Разделанный улов. На костре станет гораздо лучше.',
+  },
+  {
+    id: 'friedFish', name: 'Жареная рыба', verb: 'Съесть', gives: { food: 34, stamina: 40, health: 20, warmth: 8 },
+    description: 'С хрустящей корочкой. Лечит лучше мяса.',
+  },
+  {
+    id: 'earthworm', name: 'Черви для наживки', price: 4, pack: 10,
+    description: 'Накопаны под лавкой. Клюёт почти вся рыба.',
   },
   {
     id: 'burntMeat', name: 'Подгоревшее мясо', verb: 'Сгрызть', gives: { food: 12 },
@@ -105,6 +117,12 @@ export const SLEEP = { tired: 60, drowsy: 25, bed: 100, bag: 75, nap: 55 };
 
 /** Трата сил: бег и пила в секунду, топор за удар. Отдых возвращает силы. */
 export const STAMINA = { sprint: 7, chop: 2.4, saw: 1.6, jump: 4, rest: 13 };
+
+/** Плавание: скорость, м/с, трата сил в секунду и насколько сносит течением. */
+export const SWIM = { slow: 2.6, fast: 4.1, costSlow: 0.9, costFast: 6, current: 0.75 };
+
+/** На сколько секунд хватает воздуха без маски и с ней, и за сколько отдышишься. */
+export const BREATH = { plain: 32, mask: 70, recover: 4.5 };
 
 /** Сколько глотков в обычной и большой фляге. Глоток даёт столько воды. */
 export const FLASK_SIPS = { small: 3, big: 6 };

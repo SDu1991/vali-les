@@ -58,6 +58,16 @@ const build: Record<OwnModel, (b: ModelBuilder) => void> = {
   },
   rawMeat: (b) => meat(b, 0xd9605e, 0xf4b0a2, 0xfbf2e2),
   friedMeat: (b) => meat(b, 0x9a5730, 0x6b361d, 0xf3e2c6),
+  rawFish: (b) => fillet(b, 0xf2a68e, 0xfbe3d8, 0x8fa3ab),
+  friedFish: (b) => fillet(b, 0xd99a4a, 0xf3cf8a, 0x8a5a30),
+  earthworm(b) {
+    b.cylinder([0.19, 0.16], 0.2, [0, 0.1, 0], 0xb7c0c4, undefined, 32).cylinder(0.175, 0.02, [0, 0.19, 0], 0x5a4030, undefined, 28);
+    for (let i = 0; i < 7; i++) {
+      const a = i * 2.3;
+      const points = Array.from({ length: 6 }, (_, k) => new THREE.Vector3(Math.cos(a) * 0.1 + Math.sin(k * 1.3 + i) * 0.05, 0.2 + Math.sin(k * 1.1 + i) * 0.03, Math.sin(a) * 0.1 + (k - 2.5) * 0.045));
+      b.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 18, 0.017, 7), null, i % 2 ? 0xd98a80 : 0xc4736c);
+    }
+  },
   burntMeat: (b) => meat(b, 0x3b2f2b, 0x221b19, 0x8d8073),
   bread(b) {
     const crust = new THREE.Color(0xc98a4b);
@@ -123,6 +133,13 @@ const build: Record<OwnModel, (b: ModelBuilder) => void> = {
     b.cylinder(0.075, 0.05, [0, 0.07, 0], 0xe6c893, [0, 0, HALF_PI], 20);
   },
 };
+
+/** Кусок рыбы с кожей и белыми прослойками. */
+function fillet(b: ModelBuilder, flesh: number, line: number, skin: number): void {
+  const main = new THREE.Color(flesh);
+  const light = new THREE.Color(line);
+  b.ball(0.24, [0, 0.06, 0], (x, y) => (y < 0.03 ? new THREE.Color(skin) : main.clone().lerp(light, Math.max(0, Math.sin(x * 62 + Math.abs(y) * 30)) * 0.8)), [1.5, 0.42, 0.72]);
+}
 
 const ready = new Map<ModelId, THREE.BufferGeometry>();
 

@@ -313,7 +313,7 @@ function RoastView({ roast }: { roast: Roast }) {
   const { fire, slot } = roast;
   const angle = slot * (Math.PI / 2) + 0.5;
   useFrame(() => {
-    const stage = roast.time >= ROAST.burnt ? 'burntMeat' : roast.time >= ROAST.done * 0.7 ? 'friedMeat' : 'rawMeat';
+    const stage = roast.time >= ROAST.burnt ? 'burntMeat' : roast.time >= ROAST.done * 0.7 ? (roast.what === 'rawFish' ? 'friedFish' : 'friedMeat') : roast.what;
     meat.current.geometry = supplyModel(stage);
     meat.current.rotation.x = fire.fuel > 0 ? roast.time * 1.4 : 0;
   });
@@ -323,7 +323,7 @@ function RoastView({ roast }: { roast: Roast }) {
       rotation-y={-angle} dispose={null}
     >
       <mesh material={solidMaterial} geometry={supplyModel('stick')} scale={[1.7, 0.35, 0.25]} position={[0.45, -0.26, 0]} rotation-z={-0.7} />
-      <mesh ref={meat} geometry={supplyModel('rawMeat')} material={solidMaterial} scale={0.62} castShadow />
+      <mesh ref={meat} geometry={supplyModel(roast.what)} material={solidMaterial} scale={0.62} castShadow />
     </group>
   );
 }

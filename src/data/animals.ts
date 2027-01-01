@@ -4,7 +4,30 @@ import { ZONE } from './zones.ts';
 
 export type AnimalId =
   | 'hare' | 'hedgehog' | 'squirrel' | 'fox' | 'deer' | 'boar'
-  | 'frog' | 'duck' | 'beaver' | 'wolf' | 'bear' | 'moose';
+  | 'frog' | 'duck' | 'beaver' | 'wolf' | 'bear' | 'moose' | LegendId;
+
+/** Легендарные звери: в мире бродит не больше одного сразу. */
+export type LegendId = 'whiteWolf' | 'oldBear' | 'ironBoar' | 'moonMoose' | 'fireFox';
+
+export interface Legend {
+  /** На какого обычного зверя похож: от него скелет и походка. */
+  like: 'wolf' | 'bear' | 'boar' | 'moose' | 'fox';
+  /** Сколько дают за трофей, €. Мясо легенды есть нельзя. */
+  price: number;
+  trophy: string;
+  /** Что он умеет, одной фразой для журнала. */
+  power: string;
+  /** Слух, который доходит до двора. */
+  rumour: string;
+  /** Какую долю урона пропускает шкура. */
+  hide: number;
+  /** Цвет искр вокруг. */
+  aura: number[];
+  /** Таран: с какого расстояния начинает, скорость и длительность. */
+  charge?: { from: number; speed: number; seconds: number };
+  /** Не боится костра. */
+  fearless?: boolean;
+}
 
 export interface AnimalKind {
   id: AnimalId;
@@ -33,6 +56,7 @@ export interface AnimalKind {
   temper?: 'hunter' | 'guard';
   /** Урон от одного укуса или удара. */
   damage?: number;
+  legend?: Legend;
   /** С какого расстояния хищник замечает игрока, м. Ночью дальше. */
   sight?: number;
 }
@@ -106,4 +130,41 @@ export const ANIMALS: AnimalKind[] = [
     health: 210, meat: 5, temper: 'guard', damage: 18,
     description: 'Хозяин дороги. Уступи, он тебя видит, просто ему всё равно.',
   },
+  {
+    id: 'whiteWolf', name: 'Белый Клык', gait: 'walk', walkSpeed: 1.9, runSpeed: 9.4, shyDistance: 0,
+    ground: 'land', radius: 0.62, homes: [[ZONE.north, 1]],
+    health: 620, temper: 'hunter', damage: 24, sight: 30,
+    description: 'Вожак, которого не взяли ни пуля, ни зима. Глаза светятся раньше, чем видишь его самого.',
+    legend: { like: 'wolf', price: 1900, trophy: 'Клык вожака', power: 'Раненый зовёт стаю', rumour: 'На Белом севере видели огромного белого волка', hide: 0.85, aura: [0xdff4ff, 0x9fd8ff] },
+  },
+  {
+    id: 'oldBear', name: 'Хозяин Чащи', gait: 'walk', walkSpeed: 1.2, runSpeed: 7, shyDistance: 0,
+    ground: 'land', radius: 1.25, homes: [[ZONE.thicket, 1]],
+    health: 1250, temper: 'guard', damage: 42,
+    description: 'Медведь, на спине которого вырос лес. Грибы на нём собирать не советуем.',
+    legend: { like: 'bear', price: 3200, trophy: 'Шкура со мхом', power: 'От его рёва подкашиваются ноги', rumour: 'В Глухой чаще ходит медведь размером с избу', hide: 0.75, aura: [0x9fd07a, 0xe8ffc0], fearless: true },
+  },
+  {
+    id: 'ironBoar', name: 'Железный Секач', gait: 'walk', walkSpeed: 1.3, runSpeed: 8, shyDistance: 0,
+    ground: 'land', radius: 0.8, homes: [[ZONE.oaks, 1]],
+    health: 780, temper: 'guard', damage: 30,
+    description: 'Прошёл через старую кузницу насквозь. Часть кузницы осталась на нём.',
+    legend: { like: 'boar', price: 2100, trophy: 'Кованый бивень', power: 'Таранит издалека, железо держит удар', rumour: 'В дубраве кто-то валит деревья лбом', hide: 0.55, aura: [0xffa45a, 0xffe0a8], charge: { from: 9, speed: 15, seconds: 0.85 } },
+  },
+  {
+    id: 'moonMoose', name: 'Лунный Лось', gait: 'walk', walkSpeed: 1.4, runSpeed: 8.5, shyDistance: 0,
+    ground: 'land', radius: 1.1, homes: [[ZONE.mountains, 1]],
+    health: 980, temper: 'guard', damage: 32,
+    description: 'Говорят, луна зацепилась за его рога и осталась.',
+    legend: { like: 'moose', price: 2700, trophy: 'Лунный рог', power: 'Топает так, что сбивает с ног', rumour: 'В горах по ночам ходит свет на четырёх ногах', hide: 0.8, aura: [0xcfe0ff, 0xffffff], fearless: true },
+  },
+  {
+    id: 'fireFox', name: 'Огненная Лиса', gait: 'walk', walkSpeed: 2, runSpeed: 10.5, shyDistance: 0,
+    ground: 'land', radius: 0.5, homes: [[ZONE.pines, 1]],
+    health: 380, temper: 'hunter', damage: 16, sight: 24,
+    description: 'Хвост горит и не сгорает. За ней бежали трое, вернулись двое с половиной.',
+    legend: { like: 'fox', price: 1500, trophy: 'Негаснущий хвост', power: 'Уворачивается от ударов и обжигает', rumour: 'В сосновом бору видели лису, за которой дымится трава', hide: 1, aura: [0xffb040, 0xff6a2a], fearless: true },
+  },
 ];
+
+export const LEGENDS = ANIMALS.flatMap((kind, species) => (kind.legend ? [{ kind, legend: kind.legend, species }] : []));

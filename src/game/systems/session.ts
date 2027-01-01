@@ -1,4 +1,5 @@
 import { SAWS, AXES, type Axe, type Saw } from '../../data/tools.ts';
+import type { SkinId } from '../../data/skins.ts';
 import type { ArtifactId } from '../../data/artifacts.ts';
 import { clothes, type Clothes } from '../../data/clothes.ts';
 import { useGameStore } from '../../store/gameStore.ts';
@@ -18,6 +19,12 @@ export function commit(): void {
   beforeCommit.forEach((prepare) => prepare());
   writeSave(save);
   useGameStore.setState({ save: structuredClone(save) });
+}
+
+/** Меняет облик: его видно в журнале и на рукавах. */
+export function chooseSkin(id: SkinId): void {
+  session.save.skin = id;
+  commit();
 }
 
 export const hasArtifact = (id: ArtifactId): boolean => Boolean(session.save.artifacts[id]);

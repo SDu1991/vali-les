@@ -14,18 +14,22 @@ import { CART_HANDLE, HANDLEBAR } from '../game/models/vehicleModels.ts';
 import { daylight } from '../game/systems/daylight.ts';
 import { gesture, gestureProgress } from '../game/systems/gestures.ts';
 import { player } from '../game/systems/player.ts';
+import { makeRod, rodBend, rodLength, rodMaterial, setRodLength } from '../game/models/rodModel.ts';
+import { fishing, isRodInHands } from '../game/systems/fishing.ts';
+import { swim } from '../game/systems/swimming.ts';
 import { quad } from '../game/systems/quad.ts';
 import { rifle } from '../game/systems/rifle.ts';
 import { isRifleInHands, session } from '../game/systems/session.ts';
 import { rest } from '../game/systems/sleep.ts';
 import { hands } from '../game/systems/toolUse.ts';
 import { cart, cartMatrix } from '../game/systems/wheelbarrow.ts';
+import { skin as skinOf } from '../data/skins.ts';
 import { clothes } from '../data/clothes.ts';
 import { useGameStore } from '../store/gameStore.ts';
 import type { Tool } from '../store/save.ts';
 import { FRAME_ORDER } from './frameOrder.ts';
 import {
-  AXE_IDLE, AXE_RUN, AXE_SHARPEN, RIFLE_AIM, RIFLE_IDLE, RIFLE_RELOAD, RIFLE_RUN, SAW_CUT, SAW_IDLE, SAW_POUR, SAW_RUN, Spring, bendArm, mix, newPose, swingPose,
+  AXE_IDLE, AXE_RUN, AXE_SHARPEN, ROD_BACK, ROD_FIGHT, ROD_IDLE, ROD_RUN, ROD_THROW, type Pose, RIFLE_AIM, RIFLE_IDLE, RIFLE_RELOAD, RIFLE_RUN, SAW_CUT, SAW_IDLE, SAW_POUR, SAW_RUN, Spring, bendArm, mix, newPose, swingPose,
 } from './handPoses.ts';
 
 /**
@@ -65,6 +69,7 @@ interface Held {
 const readHeld = (): Held => {
   const { tool, saw, axe } = session.save;
   if (tool === 'rifle' && isRifleInHands()) return { tool, level: 0 };
+  if (tool === 'rod' && isRodInHands()) return { tool, level: session.save.rod };
   const isSaw = tool === 'saw' && saw > 0;
   return { tool: isSaw ? 'saw' : 'axe', level: isSaw ? saw : axe };
 };
@@ -75,6 +80,7 @@ const ELBOW_SIDES = [new Vector3(0.75, -1, 0.25), new Vector3(-0.75, -1, 0.25)];
 /** Куда смотрит рукоять под каждой рукой у пилы: задняя ручка стоит, верхняя лежит. */
 /** Правая ладонь на шейке приклада, левая под цевьём. */
 const RIFLE_GRIPS = [new Vector3(0, -0.012, 0.075), new Vector3(0, -0.006, -0.29)];
+const ROD_GRIPS = [new Vector3(0, 0.03, 0), new Vector3(0, 0.27, 0)];
 const SAW_GRIPS = [new Vector3(0, -0.03, 0.32), new Vector3(0, 0.24, -0.03)];
 const UP = new Vector3(0, 1, 0);
 const ON_STOCK = new Quaternion().setFromUnitVectors(UP, new Vector3(0, 0.5, -1).normalize());
@@ -97,16 +103,18 @@ function Hands({ portrait, lens }: { portrait: boolean; lens: PerspectiveCamera 
   const arms = [useArm(), useArm()];
 
   const sleeves = useGameStore((s) => s.save.worn.body);
+  const skinId = useGameStore((s) => s.save.skin);
   const gloves = useGameStore((s) => s.save.worn.hands);
   const shapes = useMemo(() => {
-    const look = sleeveLook(sleeves);
+    const look = sleeves ? sleeveLook(sleeves) : { ...skinOf(skinId).shirt, bulk: 1 };
     const skin = gloves ? clothes(gloves).color : SKIN;
     return { upper: makeUpperArm(look), fore: makeForearm(look, skin), fists: [makeFist(1, skin), makeFist(-1, skin)], palm: makePalm(skin), torch: makeTorch(), flame: makeFlame() };
-  }, [sleeves, gloves]);
+  }, [sleeves, gloves, skinId]);
   useEffect(() => () => [shapes.upper, shapes.fore, shapes.palm, shapes.torch, shapes.flame, ...shapes.fists].forEach((shape) => shape.dispose()), [shapes]);
   const axeModel = useMemo(() => (held.tool === 'axe' ? makeAxe(held.level) : null), [held]);
   const sawModel = useMemo(() => (held.tool === 'saw' ? makeSaw(held.level) : null), [held]);
   const rifleModel = useMemo(() => (held.tool === 'rifle' ? { body: makeRifle(), flash: makeFlash() } : null), [held]);
+  const rodModel = useMemo(() => (held.tool === 'rod' ? makeRod(held.level) : null), [held]);
   const flash = useRef<Mesh>(null);
   const torch = useRef<Group>(null!);
   const flame = useRef<Mesh>(null!);
@@ -125,7 +133,7 @@ function Hands({ portrait, lens }: { portrait: boolean; lens: PerspectiveCamera 
     // Смена инструмента: опускаем старый, под экраном меняем, поднимаем новый.
     const wanted = readHeld();
     const same = wanted.tool === held.tool && wanted.level === held.level;
-    motion.lowered = clamp(motion.lowered + (same && !rest.kind ? -dt * 4 : dt * 7), 0, 1);
+    motion.lowered = clamp(motion.lowered + (same && !rest.kind && !swim.active ? -dt * 4 : dt * 7), 0, 1);
     if (!same && motion.lowered >= 1) setHeld(wanted);
 
     motion.update(dt, held.tool);
@@ -137,7 +145,7 @@ function Hands({ portrait, lens }: { portrait: boolean; lens: PerspectiveCamera 
     rig.current.scale.setScalar(1 - shift * 0.16);
     rig.current.position.x = shift * -0.13;
 
-    tool.current.visible = !quad.riding && !cart.held;
+    tool.current.visible = !quad.riding && !cart.held && !(swim.active && motion.lowered > 0.95);
     tool.current.position.copy(pose.position);
     tool.current.quaternion.copy(pose.turn);
     const size = held.tool === 'saw' ? 0.74 : 1;
@@ -146,13 +154,15 @@ function Hands({ portrait, lens }: { portrait: boolean; lens: PerspectiveCamera 
     for (let i = 0; i < 2; i++) {
       if (held.tool === 'saw') targets[i]!.copy(SAW_GRIPS[i]!).multiplyScalar(size);
       else if (held.tool === 'rifle') targets[i]!.copy(RIFLE_GRIPS[i]!);
+      else if (held.tool === 'rod') targets[i]!.copy(ROD_GRIPS[i]!);
       else targets[i]!.set(0, i === 0 ? pose.slide : 0.05, 0);
       targets[i]!.applyQuaternion(pose.turn).add(pose.position);
       turns[i]!.copy(pose.turn);
     }
     // Верхняя ручка пилы лежит вдоль неё.
-    if (held.tool !== 'axe') turns[1]!.multiply(LYING);
+    if (held.tool === 'saw' || held.tool === 'rifle') turns[1]!.multiply(LYING);
     if (held.tool === 'rifle') turns[0]!.multiply(ON_STOCK);
+    if (held.tool === 'rod') bendRod(camera as PerspectiveCamera, lens, motion, held.level, rig.current);
     if (flash.current) {
       const age = clock.time - rifle.firedAt;
       flash.current.visible = age < 0.055;
@@ -160,15 +170,18 @@ function Hands({ portrait, lens }: { portrait: boolean; lens: PerspectiveCamera 
     }
     if (quad.riding) holdHandlebar(camera, lens, motion);
     else if (cart.held) holdCart(camera, lens, motion);
-    const holdsTorch = cave.torch > 0 && !quad.riding && !cart.held && gestureProgress() < 0;
+    const paddling = swim.active && motion.lowered > 0.9;
+    if (paddling) paddle(motion);
+    const holdsTorch = cave.torch > 0 && !quad.riding && !cart.held && !paddling && gestureProgress() < 0;
     torch.current.visible = holdsTorch;
     if (holdsTorch) holdTorch(motion, torch.current, flame.current);
-    const free = holdsTorch || (!quad.riding && moveFreeHand(motion, item.current));
-    if (holdsTorch) item.current.visible = false;
+    const free = paddling || holdsTorch || (!quad.riding && moveFreeHand(motion, item.current));
+    if (holdsTorch || paddling) item.current.visible = false;
 
-    arms.forEach((arm, i) => placeArm(arm, i, motion, i === 1 && free));
+    arms.forEach((arm, i) => placeArm(arm, i, motion, paddling || (i === 1 && free)));
     const left = arms[1]!.fist.current;
-    left.geometry = free && gesture.kind === 'reach' ? shapes.palm : shapes.fists[1]!;
+    left.geometry = paddling || (free && !holdsTorch && gesture.kind === 'reach') ? shapes.palm : shapes.fists[1]!;
+    arms[0]!.fist.current.geometry = paddling ? shapes.palm : shapes.fists[0]!;
     if (chain.current && hands.saw !== 'idle') chain.current.position.z = -((clock.time * 2.4) % 0.05);
   });
 
@@ -192,6 +205,7 @@ function Hands({ portrait, lens }: { portrait: boolean; lens: PerspectiveCamera 
               </mesh>
             </>
           )}
+          {rodModel && <mesh geometry={rodModel} material={rodMaterial} dispose={null} />}
           {axeModel && <mesh geometry={axeModel} material={glossyMaterial} dispose={null} />}
         </group>
         <mesh ref={item} material={solidMaterial} visible={false} />
@@ -262,6 +276,8 @@ function createMotion() {
         pose.position.z += recoil * 0.1;
         pose.position.y += recoil * 0.018;
         pose.turn.multiply(tilt.setFromAxisAngle(RIGHT, recoil * 0.2));
+      } else if (tool === 'rod') {
+        rodPose(pose, rest, work, run);
       } else {
         mix(rest, AXE_IDLE, AXE_RUN, run);
         if (hands.swing >= 0) swingPose(pose, rest, hands.variant, hands.swing, hands.landed);
@@ -328,6 +344,64 @@ function createMotion() {
   }
   return motion;
 }
+
+/** Удочка: замах назад, резкий заброс, а в бою она подрагивает. */
+function rodPose(to: Pose, rest: Pose, work: Pose, run: number): void {
+  mix(rest, ROD_IDLE, ROD_RUN, run);
+  const since = clock.time - fishing.castAt;
+  switch (fishing.stage) {
+    case 'charge':
+      mix(to, rest, ROD_BACK, smooth(Math.min(1, 0.25 + fishing.power * 0.75)));
+      break;
+    case 'fight': {
+      mix(to, rest, ROD_FIGHT, smooth(Math.min(1, since * 4)));
+      const shiver = fishing.tension * 0.02;
+      to.turn.multiply(rodShake.setFromAxisAngle(RIGHT, Math.sin(clock.time * 31) * shiver - Math.sin(since * 2.2) * 0.07));
+      break;
+    }
+    default: {
+      // Заброс: вперёд до конца, потом спокойно назад.
+      const snap = fishing.stage === 'idle' ? 0 : smooth(Math.min(1, since * 7)) * (1 - smooth(Math.min(1, Math.max(0, since - 0.45) * 1.6)));
+      mix(work, rest, ROD_THROW, snap);
+      mix(to, work, work, 0);
+      if (fishing.stage === 'bite') to.turn.multiply(rodShake.setFromAxisAngle(RIGHT, -0.06 + Math.sin(clock.time * 40) * 0.02));
+    }
+  }
+}
+const rodShake = new Quaternion();
+
+/** Гнёт удилище к поплавку и находит в мире точку, откуда выходит леска. */
+function bendRod(eyes: PerspectiveCamera, lens: PerspectiveCamera, { pose }: Motion, level: number, rig: Group): void {
+  const length = rodLength(level);
+  setRodLength(length);
+  const since = clock.time - fishing.castAt;
+  const whip = Math.exp(-since * 5) * Math.sin(since * 21) * 0.3;
+  const pull = fishing.stage === 'fight' ? 0.12 + fishing.tension * 0.75 : fishing.stage === 'bite' ? 0.16 : 0.03;
+  const aside = fishing.stage === 'fight' ? Math.sin(clock.time * 1.3) * 0.12 : 0;
+  rodBend.value.set(aside, -pull - whip);
+  const t = (length - 0.25) / length;
+  const { x, y } = rodBend.value;
+  const tip = fishing.tip.set(x * t * t, length - (x * x + y * y) * 0.3 * t * t, y * t * t);
+  tip.applyQuaternion(pose.turn).add(pose.position).multiplyScalar(rig.scale.x).add(rig.position);
+  // У камеры рук другой угол обзора, поэтому точку подгоняем под картинку мира.
+  const fit = Math.tan((eyes.fov * Math.PI) / 360) / Math.tan((lens.fov * Math.PI) / 360);
+  tip.x *= fit;
+  tip.y *= fit;
+  tip.applyMatrix4(eyes.matrixWorld);
+}
+
+/** Брасс: руки вперёд, развели в стороны, подобрали к груди. */
+function paddle({ targets, turns }: Motion): void {
+  const power = 0.35 + swim.effort * 0.65;
+  for (let i = 0; i < 2; i++) {
+    const side = i ? -1 : 1;
+    const reach = 0.5 + 0.5 * Math.cos(swim.stroke);
+    const sweep = Math.max(0, Math.sin(swim.stroke));
+    targets[i]!.set(side * (0.1 + 0.36 * sweep * power), -0.27 - 0.1 * sweep - (1 - reach) * 0.08, -0.4 - 0.3 * reach * power + sweep * 0.05);
+    turns[i]!.setFromAxisAngle(RIGHT, -1.35).premultiply(paddleTurn.setFromAxisAngle(FORWARD, side * (0.35 + sweep * 0.8)));
+  }
+}
+const paddleTurn = new Quaternion();
 
 const FORWARD = new Vector3(0, 0, 1);
 const RIGHT = new Vector3(1, 0, 0);

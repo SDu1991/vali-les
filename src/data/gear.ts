@@ -18,7 +18,7 @@ export const BAGS: Bag[] = [
 ];
 
 export type GearId =
-  | 'boots1' | 'boots2' | 'stone' | 'lamp' | 'canister' | 'quad' | 'bigTrailer' | 'flask' | 'wheelbarrow' | 'rifle' | 'sleepingBag';
+  | 'boots1' | 'boots2' | 'stone' | 'lamp' | 'canister' | 'quad' | 'bigTrailer' | 'flask' | 'wheelbarrow' | 'rifle' | 'sleepingBag' | 'mask';
 
 export interface Gear {
   id: GearId;
@@ -35,6 +35,7 @@ export const GEAR: Gear[] = [
   { id: 'flask', name: 'Большая фляга', price: 85, description: 'Шесть глотков вместо трёх.' },
   { id: 'rifle', name: 'Охотничье ружьё', price: RIFLE.price, description: 'Двустволка: бьёт на 90 метров. В комплекте 8 патронов. Прицел: правая кнопка мыши.' },
   { id: 'sleepingBag', name: 'Спальник', price: 75, description: 'Спи прямо в лесу: у костра, на вышке или под любой крышей.' },
+  { id: 'mask', name: 'Маска с трубкой', price: 130, description: 'Под водой видно вдвое дальше, а воздуха хватает на минуту с лишним.' },
   { id: 'lamp', name: 'Налобный фонарь', price: 60, description: 'Светит сам, как только стемнеет.' },
   {
     id: 'canister', name: 'Канистра', price: 480,

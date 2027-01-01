@@ -17,6 +17,8 @@ import { priceFactor } from './woods.ts';
 import { currentGoal, type Goal } from './goals.ts';
 import { cave } from './caves.ts';
 import { player } from './player.ts';
+import { baitLeft, currentBait, fishing, isRodInHands } from './fishing.ts';
+import { breathSeconds, swim } from './swimming.ts';
 import { quad } from './quad.ts';
 import { currentSaw, isRifleInHands, isSawInHands, session } from './session.ts';
 import { cart } from './wheelbarrow.ts';
@@ -39,6 +41,9 @@ export function updateHud(dt: number): void {
 }
 
 function targetProgress(): number {
+  if (swim.under > 0.5) return swim.breath;
+  if (fishing.stage === 'charge') return fishing.power;
+  if (fishing.stage === 'fight') return fishing.tension;
   const { target } = hands;
   if (!target) return 0;
   if (target.kind === 'mark') return target.mark.progress;
@@ -68,22 +73,28 @@ function readHud(): HudState {
   const { save } = session;
   const saw = isSawInHands() ? currentSaw() : null;
   const isRifle = isRifleInHands();
+  const isRod = isRodInHands();
+  const bait = currentBait();
+  const left = baitLeft(bait);
   const canister = save.gear.canister ? (save.canisterFull ? ' +1' : ' +0') : '';
   return {
     money: save.money,
-    tool: isRifle ? 'rifle' : saw ? 'saw' : 'axe',
-    toolName: isRifle ? 'Патроны' : saw ? 'Бензин' : 'Острота',
-    toolLevel: isRifle ? save.chambers / RIFLE.barrels : saw ? save.fuel / saw.tank : save.sharpness / 100,
-    toolLabel: isRifle ? `${save.chambers} + ${save.supplies.cartridges ?? 0}` : saw ? `${Math.ceil(save.fuel)} с${canister}` : `${Math.ceil(save.sharpness)}%`,
+    tool: isRod ? 'rod' : isRifle ? 'rifle' : saw ? 'saw' : 'axe',
+    toolName: isRod ? 'Наживка' : isRifle ? 'Патроны' : saw ? 'Бензин' : 'Острота',
+    toolLevel: isRod ? (left === null ? 1 : Math.min(1, left / 10)) : isRifle ? save.chambers / RIFLE.barrels : saw ? save.fuel / saw.tank : save.sharpness / 100,
+    toolLabel: isRod ? `${bait.name}${left === null ? '' : `: ${left}`}` : isRifle ? `${save.chambers} + ${save.supplies.cartridges ?? 0}` : saw ? `${Math.ceil(save.fuel)} с${canister}` : `${Math.ceil(save.sharpness)}%`,
     weight: cargoWeight(save.inventory),
     capacity: BAGS[save.bag]!.capacity,
     zone: cave.inside ? 'Пещеры' : ZONES[currentZone.index]!.name,
     riding: quad.riding,
     cartWeight: cart.held ? cargoWeight(save.barrow) : null,
-    canSwitch: save.saw > 0 || Boolean(save.gear.rifle),
+    swimming: swim.active,
+    canSwitch: save.saw > 0 || save.rod > 0 || Boolean(save.gear.rifle),
     season: currentSeason().name,
     quest: questLine(),
-    canFix: isRifle
+    canFix: isRod
+      ? true
+      : isRifle
       ? save.chambers < RIFLE.barrels && Boolean(save.supplies.cartridges)
       : saw
       ? save.canisterFull && save.fuel < saw.tank * 0.7
@@ -104,10 +115,13 @@ function readVitals(): Vitals | null {
 }
 
 function readTarget(): TargetInfo | null {
+  const water = waterInfo();
+  if (water) return water;
   const { target } = hands;
   if (!target) return null;
   if (target.kind === 'animal') {
-    const { name, temper } = target.animal.kind;
+    const { name, temper, legend } = target.animal.kind;
+    if (legend) return { title: name, hint: `${Math.ceil(target.animal.health)} из ${target.animal.kind.health}`, ...NO_FALL, mood: 'bad' };
     if (isRifleInHands()) {
       const distance = Math.hypot(target.animal.x - player.x, target.animal.z - player.z);
       return { title: name, hint: `${Math.round(distance)} м`, ...NO_FALL };
@@ -124,6 +138,27 @@ function readTarget(): TargetInfo | null {
         title: name, hint: null, hardness: hardness * currentSeason().hardness,
         price: logPrice * target.tree.scale ** 2 * priceFactor(), ...fallInfo(target.tree),
       };
+}
+
+/** Под водой показываем воздух, с удочкой всё, что происходит с рыбой. Кольцо прицела показывает то же самое. */
+function waterInfo(): TargetInfo | null {
+  if (swim.under > 0.5) {
+    const low = swim.breath < 0.28;
+    return { title: `Воздух: ${Math.ceil(swim.breath * breathSeconds())} с`, hint: null, hardness: null, price: null, fall: low ? 'Всплывай!' : null, mood: low ? 'bad' : 'plain' };
+  }
+  const info = (title: string, hint: string | null, fall: string | null = null, mood: TargetInfo['mood'] = 'plain'): TargetInfo =>
+    ({ title, hint, fall, mood, hardness: null, price: null });
+  switch (fishing.stage) {
+    case 'charge': return info('Заброс', 'отпусти, чтобы бросить');
+    case 'wait': return fishing.nibbling ? info('Пробует…', 'рано, жди рывка') : info('Ждём поклёвку', 'ещё раз, чтобы смотать');
+    case 'bite': return info('Клюёт!', null, 'Подсекай!', 'good');
+    case 'fight': {
+      const title = `На крючке: ${Math.round(fishing.distance)} м`;
+      if (fishing.tension > 0.8) return info(title, null, 'Отпусти, леска лопнет!', 'bad');
+      return fishing.rushing ? info(title, null, 'Рвётся! Не тяни', 'bad') : info(title, null, 'Держи кнопку, тяни!', 'good');
+    }
+    default: return null;
+  }
 }
 
 const NO_FALL = { hardness: null, price: null, fall: null, mood: 'plain' } as const;

@@ -6,6 +6,7 @@ import Typography from '@mui/material/Typography';
 import { useEffect, useState } from 'react';
 import type { NeighbourId, Task } from '../data/neighbours.ts';
 import { euro } from '../format.ts';
+import { ZOYA_RATE, catchValue, sellFishToZoya } from '../game/systems/fishing.ts';
 import { closeDialog } from '../game/systems/game.ts';
 import {
   currentQuest, describeTask, findNeighbour, finishQuest, friendship, giveLogs, isQuestDone, logsNearby, takeQuest,
@@ -85,6 +86,9 @@ function Talk({ id }: { id: NeighbourId }) {
               <Button variant="contained" onClick={() => giveLogs(id)}>Отдать брёвна: {ready}</Button>
             )}
             {thanks && quest && <Button variant="contained" onClick={() => setThanks(null)}>Что ещё нужно?</Button>}
+            {id === 'zoya' && catchValue(save) > 0 && (
+              <Button variant="contained" onClick={sellFishToZoya}>Продать улов: {euro(Math.round(catchValue(save) * ZOYA_RATE))}</Button>
+            )}
             <Button variant="outlined" color="secondary" onClick={closeDialog}>Пока</Button>
           </Stack>
         </Box>

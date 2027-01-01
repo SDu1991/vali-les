@@ -29,6 +29,8 @@ let context: AudioContext | null = null;
 let top: GainNode;
 /** Звуки мира. Когда кто-то говорит, они становятся тише. */
 let master: GainNode;
+/** Под водой всё звучит глухо. */
+let muffle: BiquadFilterNode;
 /** Сюда звук отправляется, чтобы получить лесное эхо. */
 let echo: GainNode;
 let noiseBuffer: AudioBuffer;
@@ -72,7 +74,8 @@ export function unlockAudio(muted: boolean): void {
   top = new GainNode(context, { gain: muted ? 0 : VOLUME });
   top.connect(limiter).connect(context.destination);
   master = new GainNode(context, { gain: 1 });
-  master.connect(top);
+  muffle = new BiquadFilterNode(context, { type: 'lowpass', frequency: 20000, Q: 0.4 });
+  master.connect(muffle).connect(top);
 
   const convolver = new ConvolverNode(context, { buffer: createForestEcho(context) });
   echo = new GainNode(context, { gain: 0.8 });
@@ -112,6 +115,10 @@ function createEngine(ctx: AudioContext): void {
 
 export function setMuted(muted: boolean): void {
   if (context) top.gain.value = muted ? 0 : VOLUME;
+}
+
+export function setMuffled(on: boolean): void {
+  if (context) muffle.frequency.setTargetAtTime(on ? 420 : 20000, context.currentTime, on ? 0.05 : 0.12);
 }
 
 export function setEngine(frequency: number, cutoff: number, volume: number): void {
@@ -296,6 +303,11 @@ const VOICES: Record<AnimalId, (place: Place) => void> = {
   beaver: (place) => playSample('splash-5', { volume: 0.6, rate: 0.8, place }),
   wolf: (place) => playSample('roar-5', { volume: 0.7, rate: 0.95, place }),
   bear: (place) => playSample('roar-1', { volume: 0.8, rate: 0.72, place, wet: 0.4 }),
+  whiteWolf: (place) => playSample(['roar-1', 'roar-4'], { volume: 0.9, rate: 1.05, place, reach: 12, wet: 0.6 }),
+  oldBear: (place) => playSample(['roar-4', 'roar-5'], { volume: 1, rate: 0.62, place, reach: 16, wet: 0.7 }),
+  ironBoar: (place) => playSample('roar-5', { volume: 0.9, rate: 0.95, place, reach: 12, wet: 0.5 }),
+  moonMoose: (place) => playSample('cow-1', { volume: 0.9, rate: 0.6, place, reach: 16, wet: 0.9 }),
+  fireFox: (place) => times(3, (i) => playSample('dog-4', { volume: 0.7, rate: 1.2, delay: i * 0.2, place, reach: 10, wet: 0.5 })),
   moose: (place) => playSample('cow-1', { volume: 0.6, rate: 0.7, place, wet: 0.5 }),
 };
 
@@ -354,8 +366,15 @@ export const sounds = {
     playSample('creak1', { volume: 0.5, rate: 1.3, place });
     playSample(LEAVES, { volume: 0.4, delay: 0.25, place });
   },
+  splash(size: number, place: Place | null) {
+    playSample('splash-5', { volume: Math.min(1, 0.35 + size * 0.55), rate: 1.15 - Math.min(0.5, size * 0.35), place, reach: 9 });
+    if (size > 0.45) playSample('swim-1', { volume: 0.5, rate: 0.8, delay: 0.08, place, reach: 9 });
+  },
+  stroke: (under: boolean) => playSample('swim-1', { volume: under ? 0.35 : 0.5, rate: under ? 0.6 : 0.9, vary: 0.2, wet: 0.05 }),
+  reel: (tension: number) => tone({ from: 700 + tension * 900, duration: 0.018, volume: 0.028 + tension * 0.03, type: 'square', wet: 0 }),
+  gasp: () => playSample('breath-2', { volume: 0.8, rate: 1.1, wet: 0.05 }),
   gunshot() {
-    playSample(['gunshot-1', 'gunshot-2'], { volume: 1, rate: 0.82, vary: 0.05, wet: 0.9 });
+    playSample(['gunshot-1', 'gunshot-2', 'gunshot-3'], { volume: 1, rate: 0.82, vary: 0.05, wet: 0.9 });
     noise({ duration: 0.5, from: 180, to: 60, volume: 0.5, type: 'lowpass' });
   },
   reload() {
@@ -430,6 +449,16 @@ export const sounds = {
     hoot(1.5, 0.22);
     hoot(1.8, 1.15);
   },
+  /** Гул, от которого по спине холодок: легенда рядом. */
+  legend(place: Place) {
+    playSample('roar-4', { volume: 1, rate: 0.5, place, reach: 40, wet: 1 });
+    tone({ from: 62, to: 41, duration: 2.6, volume: 0.4, wet: 0.6 });
+    tone({ from: 93, to: 65, duration: 2.2, volume: 0.16, delay: 0.3, wet: 0.6 });
+  },
+  bark: (place: Place, pitch: number, count: number) => times(count, (i) =>
+    playSample(i % 2 ? 'dog-4' : 'dog-2', { volume: 0.85, rate: pitch, vary: 0.06, delay: i * randomRange(0.22, 0.34), place, reach: 10, wet: 0.35 })),
+  growl: (place: Place, pitch: number) => playSample('dog-4', { volume: 0.7, rate: pitch * 0.72, place, reach: 8, wet: 0.2 }),
+  yelp: (place: Place, pitch: number) => playSample('dog-2', { volume: 0.7, rate: pitch * 1.75, place, reach: 9, wet: 0.25 }),
   howl(place: Place) {
     if (!context) return;
     const start = context.currentTime;

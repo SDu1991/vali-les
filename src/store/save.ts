@@ -2,6 +2,11 @@ import type { ClothesId, Slot } from '../data/clothes.ts';
 import type { GearId } from '../data/gear.ts';
 import type { ArtifactId } from '../data/artifacts.ts';
 import type { NeighbourId } from '../data/neighbours.ts';
+import type { AnimalId } from '../data/animals.ts';
+import type { DogId } from '../data/dogs.ts';
+import type { SkinId } from '../data/skins.ts';
+import type { BaitId } from '../data/fishing.ts';
+import type { FishId } from '../data/fish.ts';
 import type { WormId } from '../data/worms.ts';
 import type { SupplyId, VitalId } from '../data/survival.ts';
 
@@ -22,7 +27,7 @@ export interface Order {
   bonus: number;
 }
 
-export type Tool = 'axe' | 'saw' | 'rifle';
+export type Tool = 'axe' | 'saw' | 'rifle' | 'rod';
 
 /** Что стало с лесом. Ключи это номера деревьев, хранятся только изменения. */
 export interface WoodsSave {
@@ -64,6 +69,9 @@ export interface SaveData {
   /** 0 значит «пилы нет», иначе SAWS[saw - 1]. */
   saw: number;
   bag: number;
+  /** 0 значит «удочки нет», иначе RODS[rod - 1]. */
+  rod: number;
+  bait: BaitId;
   gear: Partial<Record<GearId, boolean>>;
   tool: Tool;
   /** Острота топора, 0…100. */
@@ -86,7 +94,7 @@ export interface SaveData {
   /** Каких зверей игрок уже встретил (номера в ANIMALS). */
   seenAnimals: Record<number, boolean>;
   orders: Order[];
-  stats: { trees: number; cuts: number; sold: number; earned: number; seconds: number };
+  stats: { trees: number; cuts: number; sold: number; earned: number; seconds: number; fish: number };
   player: { x: number; z: number; yaw: number; y?: number } | null;
   quad: { x: number; z: number; yaw: number } | null;
   /** Время суток, 0…1. */
@@ -107,6 +115,25 @@ export interface SaveData {
   poison: number;
   supplies: Partial<Record<SupplyId, number>>;
   flask: { sips: number; dirty: boolean };
+  /** Облик персонажа. */
+  skin: SkinId;
+  /** Купленные собаки и та, что идёт рядом. */
+  dogs: Partial<Record<DogId, boolean>>;
+  dog: DogId | null;
+  /** Какая легенда сейчас бродит и с какого дня. */
+  legend: { id: AnimalId | null; day: number };
+  /** В какой день побеждена каждая легенда. */
+  legendsDown: Partial<Record<AnimalId, number>>;
+  /** Трофеи легенд в рюкзаке. */
+  trophies: AnimalId[];
+  /** Улов в садке, самая крупная рыба каждого вида и сколько поймано всего. */
+  fish: Partial<Record<FishId, LogStack>>;
+  fishBest: Partial<Record<FishId, number>>;
+  fishCaught: Partial<Record<FishId, number>>;
+  /** В какой день поднята каждая ракушка. */
+  shells: Record<number, number>;
+  /** Плавал ли уже: подсказку показываем один раз. */
+  swum: boolean;
   /** Сколько зверей каждого вида добыто. */
   hunted: Record<number, number>;
   /** Сколько раз Степаныч тащил игрока домой. */
@@ -139,6 +166,8 @@ export function createNewSave(): SaveData {
     axe: 0,
     saw: 0,
     bag: 0,
+    rod: 0,
+    bait: 'earthworm',
     gear: {},
     tool: 'axe',
     sharpness: 100,
@@ -154,7 +183,7 @@ export function createNewSave(): SaveData {
     seenZones: { 0: true },
     seenAnimals: {},
     orders: [],
-    stats: { trees: 0, cuts: 0, sold: 0, earned: 0, seconds: 0 },
+    stats: { trees: 0, cuts: 0, sold: 0, earned: 0, seconds: 0, fish: 0 },
     player: null,
     quad: null,
     dayTime: 0.1,
@@ -170,6 +199,17 @@ export function createNewSave(): SaveData {
     poison: 0,
     supplies: { bread: 2, bandage: 1, matches: 3 },
     flask: { sips: 3, dirty: false },
+    swum: false,
+    skin: 'lumberjack',
+    dogs: {},
+    dog: null,
+    legend: { id: null, day: 0 },
+    legendsDown: {},
+    trophies: [],
+    fish: {},
+    fishBest: {},
+    fishCaught: {},
+    shells: {},
     hunted: {},
     fainted: 0,
     broken: 0,
@@ -196,7 +236,7 @@ export function loadSave(): SaveData {
       if (data.version === 1) {
         const fresh = createNewSave();
         // Новые показатели, которых не было в старом сохранении, берём из новой игры.
-        const save = { ...fresh, ...data, vitals: { ...fresh.vitals, ...data.vitals } };
+        const save = { ...fresh, ...data, vitals: { ...fresh.vitals, ...data.vitals }, stats: { ...fresh.stats, ...data.stats } };
         // Тулуп раньше был снаряжением, теперь это одежда.
         const gear = data.gear as Partial<Record<string, boolean>>;
         if (gear.coat && !save.clothes.coat) {

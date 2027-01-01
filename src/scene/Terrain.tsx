@@ -10,7 +10,9 @@ import { groundMap } from '../game/world/groundMap.ts';
 import { PLOTS, PLOTS_WIDTH, shown, wasteland } from '../game/world/plots.ts';
 import { FLOOR_SHARE, mouths } from '../game/world/caves.ts';
 import { view } from './view.ts';
-import { CELL_SIZE, GRID_CELLS, WORLD_HALF, heights } from '../game/world/terrain.ts';
+import { TARN } from '../data/waters.ts';
+import { clock } from '../game/core/clock.ts';
+import { CELL_SIZE, GRID_CELLS, WATER_LEVEL, WORLD_HALF, heights } from '../game/world/terrain.ts';
 
 /** Земля разрезана на плитки: то, что за спиной и за туманом, не рисуется. */
 const TILES = 18;
@@ -65,6 +67,9 @@ function createGroundTiles(): BufferGeometry[] {
 }
 const corner = new Vector3();
 
+/** Время и яркость солнца для бликов на дне. */
+const seabed = { uTime: { value: 0 }, uSunUnder: { value: 0.5 } };
+
 /** Крошечная картинка «где пустошь»: один пиксель на участок леса, видеокарта сама сглаживает границы. */
 const wasteMap = new DataTexture(new Uint8Array(PLOTS * PLOTS), PLOTS, PLOTS, RedFormat);
 wasteMap.magFilter = wasteMap.minFilter = LinearFilter;
@@ -114,6 +119,9 @@ function createGroundMaterial(cut: boolean): MeshLambertMaterial {
   material.onBeforeCompile = (shader, renderer) => {
     softLook.call(material, shader, renderer);
     shader.uniforms.uWaste = { value: wasteMap };
+    shader.uniforms.uTime = seabed.uTime;
+    shader.uniforms.uSunUnder = seabed.uSunUnder;
+    shader.uniforms.uTarn = { value: new Vector4(TARN.x, TARN.z, TARN.radius * 1.3, TARN.level) };
     if (cut) {
       shader.uniforms.uMouthFrom = { value: mouths.map(({ tunnel: { a } }) => new Vector4(a.x, a.y, a.z, a.r)) };
       shader.uniforms.uMouthTo = { value: mouths.map(({ tunnel: { b } }) => new Vector4(b.x, b.y, b.z, b.r)) };
@@ -130,6 +138,9 @@ function createGroundMaterial(cut: boolean): MeshLambertMaterial {
         varying vec3 vGround;
         varying float vUp;
         uniform sampler2D uWaste;
+        uniform float uTime;
+        uniform vec4 uTarn;
+        uniform float uSunUnder;
         ${cut ? CUT_SHADER : ''}
         float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float softNoise(vec2 p) {
@@ -161,8 +172,24 @@ function createGroundMaterial(cut: boolean): MeshLambertMaterial {
           diffuseColor.rgb = mix(diffuseColor.rgb, bare, waste * 0.92);
         }
         float relief = litter * 0.05 + patches * 0.05;
+        // Дно: песок на отмели, ил и камни на глубине, а по ним бегут солнечные сети.
+        float waterTop = length(vGround.xz - uTarn.xy) < uTarn.z ? uTarn.w : ${WATER_LEVEL.toFixed(2)};
+        float sunk = waterTop - vGround.y;
+        if (sunk > 0.05) {
+          float pebbles = smoothstep(0.52, 0.8, softNoise(vGround.xz * 2.7 + 11.0)) * smoothstep(0.35, 0.7, patches);
+          vec3 bed = mix(vec3(0.62, 0.53, 0.36), vec3(0.2, 0.27, 0.2), smoothstep(0.6, 5.0, sunk + (patches - 0.5) * 2.0));
+          bed *= 0.78 + litter * 0.4;
+          bed = mix(bed, vec3(0.38, 0.4, 0.38) * (0.7 + litter * 0.6), pebbles * 0.8);
+          diffuseColor.rgb = mix(diffuseColor.rgb, bed, smoothstep(0.05, 0.6, sunk) * 0.9);
+          vec2 net = vGround.xz * 0.85 + vec2(softNoise(vGround.xz * 0.9 + uTime * 0.35), softNoise(vGround.zx * 0.9 - uTime * 0.3)) * 1.5;
+          float web = 1.0 - abs(softNoise(net + uTime * 0.16) * 2.0 - 1.0);
+          float web2 = 1.0 - abs(softNoise(net * 1.7 - uTime * 0.21 + 5.0) * 2.0 - 1.0);
+          float caustic = pow(web * 0.6 + web2 * 0.4, 6.0);
+          diffuseColor.rgb += vec3(0.75, 0.95, 0.85) * caustic * uSunUnder * smoothstep(0.1, 0.9, sunk) * exp(-sunk * 0.2);
+          relief += pebbles * 0.16;
+        }
         // На крутом склоне земля не держится: там голый камень слоями.
-        float rock = smoothstep(0.83, 0.68, vUp + (patches - 0.5) * 0.14);
+        float rock = (1.0 - smoothstep(0.1, 0.8, sunk) * 0.75) * smoothstep(0.83, 0.68, vUp + (patches - 0.5) * 0.14);
         if (rock > 0.0) {
           float layers = softNoise(vec2(vGround.y * 1.15 + patches * 1.6, 3.0)) * 0.6 + softNoise(vec2(vGround.y * 4.2, dot(vGround.xz, vec2(0.35)))) * 0.4;
           vec3 stone = mix(vec3(0.33, 0.31, 0.29), vec3(0.62, 0.59, 0.54), layers) * (0.82 + litter * 0.3);
@@ -177,6 +204,7 @@ function createGroundMaterial(cut: boolean): MeshLambertMaterial {
         float snow = smoothstep(34.0, 44.0, vGround.y + (patches - 0.5) * 12.0) * smoothstep(0.6, 0.76, vUp);
         // Зимой снег ложится везде и сначала собирается пятнами.
         snow = max(snow, smoothstep(0.35, 0.75, uSnow * 1.25 + (patches - 0.5) * 0.5) * smoothstep(0.5, 0.74, vUp) * step(0.02, uSnow));
+        snow *= 1.0 - smoothstep(0.0, 0.25, sunk);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.91, 0.96) * (0.93 + litter * 0.1), snow);`,
       )
       .replace(
@@ -201,6 +229,8 @@ export function Terrain() {
   const [whole, cut] = useMemo(() => [createGroundMaterial(false), createGroundMaterial(true)], []);
   useFrame(({ camera }) => {
     paintWaste();
+    seabed.uTime.value = clock.time % 1000;
+    seabed.uSunUnder.value = 0.55 * (1 - daylight.night * 0.85);
     group.current.children.forEach((mesh, i) => {
       const { center, radius } = tiles[i]!.boundingSphere!;
       const distance = Math.hypot(center.x - camera.position.x, center.z - camera.position.z) - radius;

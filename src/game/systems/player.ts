@@ -1,6 +1,5 @@
 import { Vector3 } from 'three';
 import { BAGS } from '../../data/gear.ts';
-import { CAVE_LAKE } from '../../data/caves.ts';
 import { ZONE } from '../../data/zones.ts';
 import { cargoWeight } from '../../store/save.ts';
 import { sounds } from '../core/audio.ts';
@@ -20,6 +19,7 @@ import { burst } from './particles.ts';
 import { quad } from './quad.ts';
 import { rifle } from './rifle.ts';
 import { hasArtifact, session } from './session.ts';
+import { updateSwimming } from './swimming.ts';
 import { cart, cartLoad } from './wheelbarrow.ts';
 
 const EYE_HEIGHT = 1.68;
@@ -132,10 +132,6 @@ export function waterUnder(x: number, y: number, z: number): number {
 }
 export const isWet = (): boolean => waterUnder(player.x, player.y, player.z) > 0.05;
 
-/** В глубокой воде ноги не достают до дна: держимся на полметра ниже поверхности. */
-const swimHeight = (): number =>
-  (cave.inside ? (caveWaterDepth(player.x, player.y, player.z) > 0 ? CAVE_LAKE.level : -Infinity) : waterLevelAt(player.x, player.z)) - 0.55;
-
 /** Куда игрок хочет идти: клавиши плюс джойстик, каждая ось от −1 до 1. */
 export function moveIntent(): { right: number; forward: number } {
   const { keys, joystick } = input;
@@ -158,6 +154,7 @@ export function updateLook(): void {
 }
 
 export function updateWalking(dt: number): void {
+  if (!climbing.ladder && updateSwimming(dt)) return;
   if (climbing.ladder) {
     player.sprinting = false;
     updateClimbing(dt, input.keys.has('Space'));
@@ -203,7 +200,7 @@ export function updateWalking(dt: number): void {
   avoidQuad();
 
   const ground = Math.max(
-    floorAt(player.x, player.y, player.z), swimHeight(), cave.inside ? -Infinity : standingHeight(player.x, player.y, player.z),
+    floorAt(player.x, player.y, player.z), cave.inside ? -Infinity : standingHeight(player.x, player.y, player.z),
     floorUnder(player.x, player.y, player.z),
   );
   if (input.keys.has('Space') && !player.airborne && !cart.held) {

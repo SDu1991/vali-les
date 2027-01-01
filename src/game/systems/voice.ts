@@ -127,12 +127,15 @@ const RULES: Partial<Record<HeroEvent, Partial<Rule>>> = {
   beastDown: { rest: 60 }, goodShot: { rest: 60, chance: 0.7 }, chest: { rest: 90, chance: 0.6 },
   domino: { rest: 60 }, bullseye: { rest: 90 }, bigSale: { rest: 200 }, order: { rest: 90 }, bigTree: { rest: 180, chance: 0.6 },
   wormCaught: { rest: 200 }, cooked: { rest: 200 }, torchLit: { rest: 240 }, caveInside: { rest: 200 }, night: { priority: 2, rest: 200 },
+  dive: { rest: 120 }, surfaced: { rest: 60 }, noAir: { priority: 3, rest: 30 }, fishCaught: { rest: 90, chance: 0.6 }, fishLost: { rest: 90 },
+  dogAlert: { priority: 2, rest: 90, chance: 0.6 }, dogHurt: { priority: 3, rest: 40 }, dogWon: { rest: 80 }, legendNear: { priority: 2, rest: 120 }, legendFight: { priority: 3, rest: 200 },
   thoughts: { priority: 0, rest: 0 },
   ...Object.fromEntries(([
     'fainted', 'slept', 'sleptOnGround', 'winter', 'spring', 'summer', 'autumn', 'zonePines', 'zoneSwamp', 'zoneOaks', 'zoneNorth',
     'zoneGiants', 'zoneGrandpa', 'zoneMountains', 'zoneRocks', 'zoneLakes', 'zoneThicket', 'cabin', 'tower', 'stand', 'shipyard',
     'caveMouth', 'caveDark', 'caveGreat', 'caveLake', 'caveCrystal', 'caveNest', 'wormGood', 'wormBad', 'artifact', 'garment',
     'buySaw', 'buySawBetter', 'buySawBest', 'buyAxe', 'buyRifle', 'buyCart', 'buyQuad', 'buyClothes', 'buyBag', 'firstTree', 'wasteland',
+    'buyRod', 'bigFish', 'goldFish', 'buyDog', 'legendDown', 'newSkin',
   ] satisfies HeroEvent[]).map((event) => [event, NEWS])),
 };
 

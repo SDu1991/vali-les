@@ -47,6 +47,7 @@ export interface HudState {
   riding: boolean;
   /** Груз тачки, кг. null, если игрок её не держит. */
   cartWeight: number | null;
+  swimming: boolean;
   canSwitch: boolean;
   season: string;
   /** Взятая просьба соседа или пустая строка. */
@@ -101,7 +102,7 @@ export const useGameStore = create<GameStore>()(() => ({
   quality: 0,
   hud: {
     money: 0, tool: 'axe', toolName: 'Острота', toolLevel: 1, toolLabel: '100%', weight: 0, capacity: 42,
-    zone: '', riding: false, cartWeight: null, canSwitch: false, season: '', quest: '', canFix: false,
+    zone: '', riding: false, cartWeight: null, swimming: false, canSwitch: false, season: '', quest: '', canFix: false,
   },
   goal: '',
   talk: null,

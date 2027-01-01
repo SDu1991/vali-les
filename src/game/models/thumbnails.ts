@@ -4,12 +4,19 @@ import { ARTIFACTS } from '../../data/artifacts.ts';
 import { BAGS } from '../../data/gear.ts';
 import { SUPPLIES } from '../../data/survival.ts';
 import { AXES, SAWS } from '../../data/tools.ts';
+import { LEGENDS, type LegendId } from '../../data/animals.ts';
+import { makeTrophy } from './trophyModels.ts';
 import { artifactModel } from './artifactModels.ts';
 import { ANIMAL_MODELS, posedAnimal } from './animalModels.ts';
 import { ModelBuilder, transform } from './ModelBuilder.ts';
 import { glossyMaterial, softLook, solidMaterial } from './materials.ts';
 import { clothesModels } from './clothesModels.ts';
 import { makeRifle } from './rifleModel.ts';
+import { DOGS } from '../../data/dogs.ts';
+import { dogModel } from './beastModels.ts';
+import { FISH } from '../../data/fish.ts';
+import { fishModel } from './fishModels.ts';
+import { makeRod } from './rodModel.ts';
 import { makeNeighbour } from './neighbourModels.ts';
 import { makeWorm } from './wormModels.ts';
 import { supplyModel } from './supplyModels.ts';
@@ -136,6 +143,13 @@ export function renderThumbnails(): Record<string, string> {
 
   for (const { id, geometry } of clothesModels()) shoot(id, mesh(geometry), [0.12, 0.45, 0]);
   shoot('rifle', new THREE.Mesh(makeRifle(), glossyMaterial), [0.15, 1.25, 0]);
+  for (let i = 1; i <= 3; i++) shoot(`rod${i}`, new THREE.Mesh(makeRod(i), glossyMaterial), [0.2, 0.5, -1.1]);
+  const mask = new ModelBuilder()
+    .box([1.25, 0.66, 0.3], [0, 0, 0], 0x2f3c46, undefined, 0.1).box([0.5, 0.44, 0.1], [-0.3, 0.02, 0.14], 0x9fe3ee).box([0.5, 0.44, 0.1], [0.3, 0.02, 0.14], 0x9fe3ee)
+    .box([0.26, 0.26, 0.24], [0, -0.26, 0.12], 0x2f3c46).cylinder(0.07, 1.15, [0.78, 0.35, 0], 0xffb04a, undefined, 20).cylinder(0.075, 0.2, [0.78, 0.95, 0], 0xe2554c, undefined, 20);
+  shoot('mask', mesh(mask.build()), [0.1, 0.4, 0]);
+  for (const { kind } of LEGENDS) shoot(`trophy-${kind.id}`, mesh(makeTrophy(kind.id as LegendId)), [0.2, -0.5, 0]);
+  for (const { id } of FISH) shoot(`fish-${id}`, new THREE.Mesh(fishModel(id), solidMaterial), [0.1, 1.35, 0.06]);
   const bag = new ModelBuilder()
     .cylinder(0.3, 1.1, [0, 0, 0], 0x6f93b5, [0, 0, Math.PI / 2], 40)
     .cylinder(0.2, 1.12, [0, 0, 0], 0xf0c98a, [0, 0, Math.PI / 2], 40);
@@ -152,6 +166,8 @@ export function renderThumbnails(): Record<string, string> {
   ANIMAL_MODELS.forEach((model, i) => {
     shoot(`animal${i}`, posedAnimal(model, solidMaterial), [0.12, -0.75 + Math.PI, 0]);
   });
+
+  for (const { id } of DOGS) shoot(`dog-${id}`, posedAnimal(dogModel(id), solidMaterial), [0.1, -0.75 + Math.PI, 0]);
 
   for (const { id } of NEIGHBOURS) shoot(`neighbour-${id}`, mesh(makeNeighbour(id)), [0.04, 0.25, 0]);
 

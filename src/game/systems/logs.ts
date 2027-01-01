@@ -10,6 +10,8 @@ import {
 import { sounds } from '../core/audio.ts';
 import { clock } from '../core/clock.ts';
 import { lerp, smoothstep } from '../core/math.ts';
+import { ANIMALS, type AnimalId, type LegendId } from '../../data/animals.ts';
+import { makeTrophy } from '../models/trophyModels.ts';
 import { makeAcorn, makeFind } from '../models/logModels.ts';
 import { supplyModel } from '../models/supplyModels.ts';
 import { RAFT_BONUS } from '../../data/seasons.ts';
@@ -60,6 +62,10 @@ export const dropFind = (find: number, x: number, z: number): void =>
 /** Мясо добытого зверя. */
 export const dropMeat = (count: number, x: number, z: number): void =>
   dropTreasure({ kind: 'meat', count }, supplyModel('rawMeat').clone(), x, z);
+
+/** Трофей легендарного зверя: его можно только продать. */
+export const dropTrophy = (legend: AnimalId, x: number, z: number): void =>
+  dropTreasure({ kind: 'trophy', legend }, makeTrophy(legend as LegendId), x, z);
 
 export const dropAcorn = (x: number, z: number): void =>
   dropTreasure({ kind: 'acorn' }, makeAcorn(), x, z);
@@ -153,6 +159,14 @@ function pickTreasure(item: LooseItem): void {
     supplies.rawMeat = (supplies.rawMeat ?? 0) + item.content.count;
     sounds.rustle();
     showToast(`Сырое мясо: +${item.content.count}. Пожарь его на костре`, 'good');
+    commit();
+    return;
+  }
+  if (item.content.kind === 'trophy') {
+    const { legend } = item.content;
+    session.save.trophies.push(legend);
+    sounds.find();
+    showToast(`Трофей: ${ANIMALS.find((a) => a.id === legend)!.legend!.trophy.toLowerCase()}. Продай на приёмке`, 'good');
     commit();
     return;
   }

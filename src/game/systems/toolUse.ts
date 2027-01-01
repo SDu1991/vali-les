@@ -21,9 +21,11 @@ import { areHandsBusy, startGesture } from './gestures.ts';
 import { hitAnimal } from './animals.ts';
 import { burst } from './particles.ts';
 import { addShake, eyePosition, player } from './player.ts';
+import { isRodInHands, switchBait, updateFishing } from './fishing.ts';
 import { climbing } from './buildings.ts';
 import { reload, rifleTarget, updateRifle } from './rifle.ts';
 import { quad } from './quad.ts';
+import { swim } from './swimming.ts';
 import { cart, releaseCart } from './wheelbarrow.ts';
 import { spendStamina, swingPace } from './survival.ts';
 import { commit, currentAxe, currentSaw, currentTool, hasArtifact, isRifleInHands, isSawInHands, session } from './session.ts';
@@ -58,10 +60,17 @@ function warn(key: string, text: string): void {
 export function updateTool(dt: number): void {
   const isSaw = isSawInHands();
   const isRifle = isRifleInHands();
-  hands.target = quad.riding ? null : isRifle ? rifleTarget() : findTarget(isSaw);
-  updateRifle(dt, isRifle && !quad.riding && !cart.held && !climbing.ladder && hands.switching < 0.2);
+  hands.target = quad.riding || isRodInHands() ? null : isRifle ? rifleTarget() : findTarget(isSaw);
+  const isRod = isRodInHands();
+  updateFishing(dt, isRod && !quad.riding && !cart.held && !climbing.ladder && !swim.active && hands.switching < 0.2);
+  updateRifle(dt, isRifle && !quad.riding && !cart.held && !swim.active && !climbing.ladder && hands.switching < 0.2);
   hands.switching = Math.max(0, hands.switching - dt * 3.2);
   hands.saw = 'idle';
+  if (swim.active) {
+    hands.target = null;
+    hands.swing = -1;
+    return;
+  }
   if (quad.riding) return;
   if (cart.held) {
     // Замахнулся: тачка сама встаёт на ножки, руки свободны.
@@ -70,7 +79,7 @@ export function updateTool(dt: number): void {
     if (input.attack) releaseCart();
     return;
   }
-  if (climbing.ladder || isRifle) return;
+  if (climbing.ladder || isRifle || isRod) return;
   if (isSaw) useSaw(dt);
   else useAxe(dt);
 }
@@ -290,22 +299,26 @@ function chips(
 
 export function switchTool(): void {
   const { save } = session;
-  const mine: Tool[] = ['axe', ...(save.saw ? ['saw' as const] : []), ...(save.gear.rifle ? ['rifle' as const] : [])];
+  const mine: Tool[] = ['axe', ...(save.saw ? ['saw' as const] : []), ...(save.gear.rifle ? ['rifle' as const] : []), ...(save.rod ? ['rod' as const] : [])];
   if (mine.length < 2) {
-    showToast('Бензопилу и ружьё можно купить в лавке');
+    showToast('Бензопилу, ружьё и удочку можно купить в лавке');
     return;
   }
   save.tool = mine[(mine.indexOf(save.tool) + 1) % mine.length]!;
   hands.switching = 1;
   hands.swing = -1;
   if (save.tool === 'saw') sounds.engineStart();
-  if (save.tool === 'rifle') sounds.rustle();
+  if (save.tool === 'rifle' || save.tool === 'rod') sounds.rustle();
   commit();
 }
 
 /** Точит топор камнем или заправляет пилу из канистры прямо в лесу. */
 export function fixTool(): void {
   const { save } = session;
+  if (isRodInHands()) {
+    switchBait();
+    return;
+  }
   if (isRifleInHands()) {
     reload();
     return;

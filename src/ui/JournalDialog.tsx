@@ -5,12 +5,15 @@ import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { useState } from 'react';
 import { ARTIFACTS } from '../data/artifacts.ts';
-import { ANIMALS } from '../data/animals.ts';
+import { ANIMALS, LEGENDS } from '../data/animals.ts';
+import { FISH, waterName } from '../data/fish.ts';
 import { FINDS } from '../data/finds.ts';
 import { SP, SPECIES } from '../data/species.ts';
 import { ZONE, ZONES } from '../data/zones.ts';
 import { WORMS } from '../data/worms.ts';
-import { euro } from '../format.ts';
+import { decimal, euro } from '../format.ts';
+import { currentLegend, legendZone } from '../game/systems/legends.ts';
+import { HeroPanel } from './HeroPanel.tsx';
 import type { SaveData } from '../store/save.ts';
 import { useGameStore } from '../store/gameStore.ts';
 import { CardGrid, Meters, WoodSwatch, compactCard } from './CardGrid.tsx';
@@ -18,7 +21,7 @@ import { ForestReport } from './ForestReport.tsx';
 import { GameDialog, Speech } from './GameDialog.tsx';
 import { StatGrid } from './StatGrid.tsx';
 
-const TABS = ['Лес', 'Породы', 'Звери', 'Червяки', 'Артефакты', 'Находки', 'Успехи'];
+const TABS = ['Лес', 'Герой', 'Породы', 'Звери', 'Легенды', 'Рыбы', 'Червяки', 'Артефакты', 'Находки', 'Успехи'];
 
 export function JournalDialog() {
   const save = useGameStore((s) => s.save);
@@ -26,12 +29,15 @@ export function JournalDialog() {
   return (
     <GameDialog title="Журнал лесоруба" tabs={{ labels: TABS, value: tab, onChange: setTab }}>
       {tab === 0 && <ForestReport save={save} />}
-      {tab === 1 && <SpeciesList save={save} />}
-      {tab === 2 && <AnimalsList save={save} />}
-      {tab === 3 && <WormsList save={save} />}
-      {tab === 4 && <ArtifactsList save={save} />}
-      {tab === 5 && <FindsList save={save} />}
-      {tab === 6 && <StatGrid save={save} />}
+      {tab === 1 && <HeroPanel save={save} />}
+      {tab === 2 && <SpeciesList save={save} />}
+      {tab === 3 && <AnimalsList save={save} />}
+      {tab === 4 && <LegendsList save={save} />}
+      {tab === 5 && <FishList save={save} />}
+      {tab === 6 && <WormsList save={save} />}
+      {tab === 7 && <ArtifactsList save={save} />}
+      {tab === 8 && <FindsList save={save} />}
+      {tab === 9 && <StatGrid save={save} />}
     </GameDialog>
   );
 }
@@ -79,6 +85,7 @@ function AnimalsList({ save }: { save: SaveData }) {
   return (
     <CardGrid>
       {ANIMALS.map((animal, i) => {
+        if (animal.legend) return null;
         const homes = animal.homes.map(([zone]) => ZONES[zone]!.name).join(', ');
         return save.seenAnimals[i] ? (
           <Card key={animal.id} sx={compactCard}>
@@ -99,6 +106,71 @@ function AnimalsList({ save }: { save: SaveData }) {
         );
       })}
     </CardGrid>
+  );
+}
+
+/** Легендарные звери: слухи, где искать, и побеждённые. */
+function LegendsList({ save }: { save: SaveData }) {
+  const images = useGameStore((s) => s.thumbnails);
+  const now = currentLegend(save);
+  return (
+    <>
+      <Speech>
+        {now
+          ? `${now.legend.rumour}. Ищи здесь: ${legendZone(now.species)}. Возьми ружьё, бинты и собаку.`
+          : 'Сейчас в лесу тихо. Легенды выходят не каждый день и не больше одной сразу. Слух о новой появится здесь.'}
+      </Speech>
+      <CardGrid>
+        {LEGENDS.map(({ kind, legend, species }) => {
+          const killed = save.hunted[species] ?? 0;
+          return save.seenAnimals[species] || killed ? (
+            <Card key={kind.id} sx={{ ...compactCard, ...(now?.kind === kind && { outline: '2px solid', outlineColor: 'secondary.main' }) }}>
+              <CardMedia component="img" image={images[`animal${species}`]} alt="" sx={{ height: 130, objectFit: 'contain', bgcolor: '#f6e8cc' }} />
+              <CardContent>
+                <Typography variant="h3" gutterBottom>{kind.name}</Typography>
+                <Typography variant="body2" sx={{ color: 'text.secondary' }}>{kind.description}</Typography>
+                <Typography variant="body2" sx={{ color: 'secondary.main', mt: 0.5 }}>{legend.power}.</Typography>
+                <Typography variant="body2">
+                  {legendZone(species)}. Здоровье: {kind.health}. {killed ? `Побед: ${killed}. ` : ''}Трофей «{legend.trophy}»: {euro(legend.price)}, только на продажу
+                </Typography>
+              </CardContent>
+            </Card>
+          ) : (
+            <Unknown key={kind.id} title="Легенда, которой не верят" hint={`${legend.rumour}.`} />
+          );
+        })}
+      </CardGrid>
+    </>
+  );
+}
+
+function FishList({ save }: { save: SaveData }) {
+  const images = useGameStore((s) => s.thumbnails);
+  return (
+    <>
+      <Speech>У каждого водоёма свои жители. Мелочь держится у берега, крупная рыба в омутах и на глубине.</Speech>
+      <CardGrid>
+        {FISH.map((fish) => {
+          const caught = save.fishCaught[fish.id];
+          const homes = fish.waters.map(waterName).join(', ');
+          return caught ? (
+            <Card key={fish.id} sx={compactCard}>
+              <CardMedia component="img" image={images[`fish-${fish.id}`]} alt="" sx={{ height: 110, objectFit: 'contain', bgcolor: '#f6e8cc' }} />
+              <CardContent>
+                <Typography variant="h3" gutterBottom>{fish.name}</Typography>
+                <Typography variant="body2" sx={{ color: 'text.secondary' }}>{fish.description}</Typography>
+                <Typography variant="body2" sx={{ color: 'secondary.main', mt: 0.5 }}>Рекорд: {decimal(save.fishBest[fish.id] ?? 0)} кг. Поймано: {caught}</Typography>
+                <Typography variant="body2">
+                  Где: {homes}. Берёт на {fish.diet === 'hunter' ? 'блесну' : 'червя и хлеб'}, лучше {{ day: 'днём', night: 'ночью', dawn: 'на рассвете и закате' }[fish.active]}
+                </Typography>
+              </CardContent>
+            </Card>
+          ) : (
+            <Unknown key={fish.id} title="Ещё не поймана" hint={`Водится тут: ${homes}`} />
+          );
+        })}
+      </CardGrid>
+    </>
   );
 }
 
@@ -172,7 +244,7 @@ function FindsList({ save }: { save: SaveData }) {
           ) : (
             <Unknown
               key={find.name} title="Не найдено"
-              hint={find.place === 'cave' ? 'Водится в пещерах' : find.species === undefined
+              hint={find.place === 'cave' ? 'Водится в пещерах' : find.place === 'water' ? 'Лежит в ракушках на дне' : find.species === undefined
                 ? 'Может быть в любом дереве'
                 : `Подсказка: ${SPECIES[find.species]!.name.toLowerCase()}`}
             />

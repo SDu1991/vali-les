@@ -8,8 +8,8 @@ export interface Find {
   color: number;
   /** Если задано, находка попадается только в этой породе. */
   species?: number;
-  /** Водится не в деревьях, а в пещерах. */
-  place?: 'cave';
+  /** Водится не в деревьях, а в пещерах или на дне. */
+  place?: 'cave' | 'water';
 }
 
 export const FINDS: Find[] = [
@@ -22,6 +22,8 @@ export const FINDS: Find[] = [
   { name: 'Топор прадеда', price: 260, color: 0x9fb0b8, species: SP.oak, description: 'Застрял тут лет сто назад.' },
   { name: 'Болотный изумруд', price: 700, color: 0x2fd07a, species: SP.bogOak, description: 'Зелёный, как взгляд кикиморы.' },
   { name: 'Хрустальный червь', price: 120, color: 0xffb0e0, place: 'cave', description: 'Звенит, если потрясти. Не любит, когда трясут.' },
+  { name: 'Речная жемчужина', price: 65, color: 0xfff1f6, place: 'water', description: 'Моллюск годами злился на песчинку.' },
+  { name: 'Чёрная жемчужина', price: 420, color: 0x4a4560, place: 'water', description: 'Вокруг неё и вода темнее.' },
 ];
 
 /** Вероятность находки в одном дереве. */

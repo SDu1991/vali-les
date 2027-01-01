@@ -105,6 +105,13 @@ export const RIFLE_AIM = pose(0, -0.092, -0.4, 0.012, 0, 0);
 export const RIFLE_RUN = pose(0.2, -0.27, -0.46, 0.4, 0.68, 0.18);
 export const RIFLE_RELOAD = pose(0.1, -0.22, -0.42, -0.42, 0.35, 0.25);
 
+/** Удочка: покой, замах назад, заброс, вываживание. */
+export const ROD_IDLE = pose(0.2, -0.36, -0.5, -0.86, 0.1, 0.06);
+export const ROD_RUN = pose(0.24, -0.4, -0.48, -0.45, -0.3, 0.35);
+export const ROD_BACK = pose(0.24, -0.26, -0.42, 0.62, 0.1, -0.12);
+export const ROD_THROW = pose(0.16, -0.34, -0.62, -1.42, 0.06, 0.04);
+export const ROD_FIGHT = pose(0.15, -0.38, -0.5, -0.86, 0.06, 0);
+
 /** Пружина: значение догоняет цель, проскакивает и успокаивается. Так движется всё, у чего есть вес. */
 export class Spring {
   value = 0;

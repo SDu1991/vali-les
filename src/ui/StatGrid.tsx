@@ -1,7 +1,8 @@
 import Card from '@mui/material/Card';
 import CardContent from '@mui/material/CardContent';
 import Typography from '@mui/material/Typography';
-import { ANIMALS } from '../data/animals.ts';
+import { FISH } from '../data/fish.ts';
+import { ANIMALS, LEGENDS } from '../data/animals.ts';
 import { FINDS } from '../data/finds.ts';
 import { SPECIES } from '../data/species.ts';
 import { euro, playTime } from '../format.ts';
@@ -16,8 +17,11 @@ export function StatGrid({ save }: { save: SaveData }) {
     ['Заработано', euro(stats.earned)],
     ['Время в лесу', playTime(stats.seconds)],
     ['Пород в журнале', `${Object.keys(felled).length} из ${SPECIES.length}`],
-    ['Встречено зверей', `${Object.keys(seenAnimals).length} из ${ANIMALS.length}`],
+    ['Встречено зверей', `${Object.keys(seenAnimals).filter((i) => !ANIMALS[Number(i)]?.legend).length} из ${ANIMALS.length - LEGENDS.length}`],
     ['Добыто зверей', Object.values(save.hunted).reduce((sum, n) => sum + n, 0)],
+    ['Поймано рыбы', stats.fish],
+    ['Видов рыбы', `${Object.keys(save.fishCaught).length} из ${FISH.length}`],
+    ['Легенд повержено', `${Object.keys(save.legendsDown).length} из ${LEGENDS.length}`],
     ['Сломано вещей', save.broken],
     ['Находок', `${Object.keys(finds).length} из ${FINDS.length}`],
   ];

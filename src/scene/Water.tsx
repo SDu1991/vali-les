@@ -1,6 +1,6 @@
 import { useFrame } from '@react-three/fiber';
 import { useMemo } from 'react';
-import { BufferAttribute, BufferGeometry, Color, Fog, ShaderMaterial, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, Color, DoubleSide, Fog, ShaderMaterial, Vector3 } from 'three';
 import { clock } from '../game/core/clock.ts';
 import { QUICK_NOISE, noiseUniform } from '../game/models/noiseTexture.ts';
 import { daylight } from '../game/systems/daylight.ts';
@@ -54,10 +54,25 @@ const fragmentShader = /* glsl */ `
     vec3 normal = normalize(vec3(-dx * 2.6 * calm, 1.0, -dz * 2.6 * calm));
 
     vec3 toEye = normalize(cameraPosition - vPlace);
+    if (!gl_FrontFacing) {
+      // Вид из-под воды: над головой светлое окно в небо, а дальше поверхность отражает глубину.
+      float up = -dot(normal, toEye);
+      float window = smoothstep(0.52, 0.78, up + (height - 0.5) * 0.22);
+      float glint = pow(smoothstep(0.55, 0.95, height), 2.0);
+      vec3 outside = mix(uHorizon, uSky, 0.35) * (0.72 + glint * 0.9);
+      outside += uSun * pow(max(dot(-toEye + vec3(dx, 0.0, dz) * 0.9, uSunDirection), 0.0), 26.0) * 1.4;
+      vec3 inner = uFog * (0.75 + glint * 0.8);
+      vec3 seen = mix(inner, outside, window);
+      seen = mix(seen, uFog, smoothstep(uFogNear, uFogFar, vFar) * (1.0 - window * 0.35));
+      gl_FragColor = vec4(seen, mix(1.0, 0.7, window));
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+      return;
+    }
     float fresnel = 0.05 + 0.95 * pow(1.0 - max(dot(normal, toEye), 0.0), 4.0);
     vec3 mirror = reflect(-toEye, normal);
     vec3 sky = mix(uHorizon, uSky, pow(clamp(mirror.y * 1.4, 0.0, 1.0), 0.6));
-    vec3 body = mix(vec3(0.47, 0.78, 0.72), vec3(0.09, 0.36, 0.45), smoothstep(0.0, 2.6, depth)) * uLight;
+    vec3 body = mix(mix(vec3(0.47, 0.78, 0.72), vec3(0.1, 0.4, 0.47), smoothstep(0.0, 2.6, depth)), vec3(0.03, 0.17, 0.25), smoothstep(2.6, 10.0, depth)) * uLight;
     vec3 color = mix(body, sky, fresnel * 0.82);
     color += uSun * pow(max(dot(mirror, uSunDirection), 0.0), 240.0) * 1.7;
 
@@ -68,7 +83,9 @@ const fragmentShader = /* glsl */ `
     float foam = clamp(edge * 0.55 + rapid, 0.0, 1.0);
     color = mix(color, vec3(0.95, 0.98, 1.0) * (0.35 + uLight * 0.65), foam);
 
-    float alpha = smoothstep(0.0, 0.12, depth) * mix(0.62, 0.95, smoothstep(0.1, 1.6, depth));
+    // Чем глубже и чем острее угол, тем меньше видно дно: на отмели различимы рыбы и водоросли.
+    float path = depth / max(0.3, toEye.y);
+    float alpha = smoothstep(0.0, 0.12, depth) * (0.4 + 0.57 * (1.0 - exp(-path * 0.42)));
     alpha = max(alpha, max(foam * 0.8, fresnel * 0.8 * smoothstep(0.0, 0.1, depth)));
     color = mix(color, uFog, smoothstep(uFogNear, uFogFar, vFar));
     gl_FragColor = vec4(color, alpha);
@@ -90,7 +107,7 @@ export function Water() {
   const material = useMemo(
     () =>
       new ShaderMaterial({
-        vertexShader, fragmentShader, transparent: true, depthWrite: false,
+        vertexShader, fragmentShader, transparent: true, depthWrite: false, side: DoubleSide,
         uniforms: {
           uTime: { value: 0 }, uLight: { value: 1 }, uFogNear: { value: 20 }, uFogFar: { value: 200 },
           uSky: { value: new Color() }, uHorizon: { value: new Color() }, uSun: { value: new Color() }, uFog: { value: new Color() },

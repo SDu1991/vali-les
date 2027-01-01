@@ -1,5 +1,6 @@
 import AdjustIcon from '@mui/icons-material/Adjust';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
+import PhishingIcon from '@mui/icons-material/Phishing';
 import HandymanIcon from '@mui/icons-material/Handyman';
 import InventoryIcon from '@mui/icons-material/Inventory2';
 import LocalGasStationIcon from '@mui/icons-material/LocalGasStation';
@@ -137,7 +138,7 @@ function MoneyChip() {
   );
 }
 
-const TOOL_ICONS = { axe: HandymanIcon, saw: LocalGasStationIcon, rifle: AdjustIcon };
+const TOOL_ICONS = { axe: HandymanIcon, saw: LocalGasStationIcon, rifle: AdjustIcon, rod: PhishingIcon };
 
 /** Две узкие полоски: инструмент и груз. */
 function MiniBars() {

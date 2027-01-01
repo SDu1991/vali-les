@@ -3,6 +3,7 @@ import { useRef } from 'react';
 import { Group, Mesh } from 'three';
 import { clock } from '../game/core/clock.ts';
 import { ANIMAL_MODELS, type AnimalModel } from '../game/models/animalModels.ts';
+import { beastGlow } from '../game/models/beastModels.ts';
 import { solidMaterial } from '../game/models/materials.ts';
 import { animals, type Animal } from '../game/systems/animals.ts';
 import { groundHeight } from '../game/world/terrain.ts';
@@ -19,7 +20,8 @@ export function Animals() {
   );
 }
 
-function AnimalView({ animal, model }: { animal: Animal; model: AnimalModel }) {
+/** Зверь или собака: после общей анимации pose может поправить позу. */
+export function AnimalView({ animal, model, pose }: { animal: Animal; model: AnimalModel; pose?: (root: Group, frame: Group, head: Mesh, legs: Group) => void }) {
   const root = useRef<Group>(null!);
   const frame = useRef<Group>(null!);
   const head = useRef<Mesh>(null!);
@@ -37,18 +39,21 @@ function AnimalView({ animal, model }: { animal: Animal; model: AnimalModel }) {
     root.current.rotation.set(slope(animal), animal.yaw, 0, 'YXZ');
     animate(animal, model, frame.current, head.current, tail.current, legs.current);
     actionPose(animal, frame.current, head.current, legs.current);
+    pose?.(root.current, frame.current, head.current, legs.current);
     if (shadow.current === animal.near) return;
     shadow.current = animal.near;
     root.current.traverse((part) => (part.castShadow = animal.near));
   });
 
+  const glow = (on: string) => model.glow?.filter((part) => part.on === on).map((part, i) => <mesh key={i} geometry={part.geometry} material={beastGlow} dispose={null} />);
+
   return (
     <group ref={root} visible={false} dispose={null}>
       <group ref={frame}>
-        <mesh geometry={model.body.geometry} material={solidMaterial} receiveShadow />
-        <mesh ref={head} geometry={model.head.geometry} position={model.head.pivot} material={solidMaterial} />
+        <mesh geometry={model.body.geometry} material={solidMaterial} receiveShadow>{glow('body')}</mesh>
+        <mesh ref={head} geometry={model.head.geometry} position={model.head.pivot} material={solidMaterial}>{glow('head')}</mesh>
         {model.tail && (
-          <mesh ref={tail} geometry={model.tail.geometry} position={model.tail.pivot} material={solidMaterial} />
+          <mesh ref={tail} geometry={model.tail.geometry} position={model.tail.pivot} material={solidMaterial}>{glow('tail')}</mesh>
         )}
         <group ref={legs}>
           {model.legs.map((leg, i) => (

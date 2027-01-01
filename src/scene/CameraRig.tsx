@@ -7,6 +7,7 @@ import { groundHeight } from '../game/world/terrain.ts';
 import { eyePosition, player } from '../game/systems/player.ts';
 import { rest } from '../game/systems/sleep.ts';
 import { rifle } from '../game/systems/rifle.ts';
+import { swim } from '../game/systems/swimming.ts';
 import { quad } from '../game/systems/quad.ts';
 import { guide } from '../game/systems/hud.ts';
 import { useFrameStore, useGameStore } from '../store/gameStore.ts';
@@ -63,6 +64,9 @@ function placePlayerCamera(camera: PerspectiveCamera, moving: boolean): void {
     camera.position.x += Math.sin(quad.yaw) * 0.35;
     camera.position.z += Math.cos(quad.yaw) * 0.35;
     camera.position.y = player.y + 1.32 + (moving ? randomRange(-1, 1) * 0.002 * Math.abs(quad.speed) : 0);
+  } else if (swim.active) {
+    // Вода покачивает, а при гребке голова уходит вперёд.
+    camera.position.y += Math.sin(swim.stroke) * 0.03 * swim.effort;
   } else if (!player.airborne) {
     camera.position.y += Math.sin(player.walked * 3) * 0.032 * Math.min(1, player.speed / 4.5) - player.dip;
   }
@@ -71,7 +75,7 @@ function placePlayerCamera(camera: PerspectiveCamera, moving: boolean): void {
   camera.position.z += jitter();
   camera.rotation.set(
     player.pitch + jitter() * 0.25 - player.kick * 0.014, player.yaw + player.kick * 0.006,
-    player.roll + player.lean + jitter() * 0.2, 'YXZ',
+    player.roll + player.lean + jitter() * 0.2 + (swim.active ? Math.sin(clock.time * 0.9) * 0.012 + Math.sin(swim.stroke * 0.5) * 0.02 * swim.effort : 0), 'YXZ',
   );
   if (rest.lying > 0.001) {
     // Лежим на спине: голова на подушке, взгляд в потолок.

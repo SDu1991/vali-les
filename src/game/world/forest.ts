@@ -5,7 +5,7 @@ import { isNearPlace } from '../../data/places.ts';
 import { ZONE, ZONES } from '../../data/zones.ts';
 import { noise, seededRandom, smoothstep } from '../core/math.ts';
 import {
-  GRANDPA_POSITION, PLAY_RADIUS, WORLD_HALF, distanceToPath, groundHeight, slopeAt, waterDepth, zoneAt,
+  GRANDPA_POSITION, PLAY_RADIUS, WORLD_HALF, distanceToPath, groundHeight, shoreHeight, slopeAt, waterLevelAt, zoneAt,
 } from './terrain.ts';
 
 /** standing: целое; cutting: уже подрублено; down: упало, стоит только пень; sapling: посажено и растёт. */
@@ -99,10 +99,10 @@ function plantForest(): Tree {
       if (densityRoll > density) continue;
       if (distanceToPath(x, z) < 2.9) continue;
       if (Math.hypot(x - GRANDPA_POSITION.x, z - GRANDPA_POSITION.z) < 19) continue;
-      if (waterDepth(x, z) > (zone === ZONE.swamp ? 0.7 : 0.05) || isNearPlace(x, z, 2.5) || isCut(x, z, 2)) continue;
+      if (waterLevelAt(x, z) - shoreHeight(x, z) > (zone === ZONE.swamp ? 0.7 : 0.05) || isNearPlace(x, z, 2.5) || isCut(x, z, 2)) continue;
       // Высоко в горах лес редеет и кончается, а на обрывах не растёт вовсе.
-      const height = groundHeight(x, z);
-      if (height > 24 + densityRoll * 60 || slopeAt(x, z) > 0.95) continue;
+      const height = shoreHeight(x, z);
+      if (height > 24 + densityRoll * 60 || slopeAt(x, z, shoreHeight) > 0.95) continue;
 
       const species = chooseSpecies(zone, speciesRoll);
       const scale = 0.84 + random() * 0.36;

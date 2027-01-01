@@ -264,12 +264,15 @@ function carveRiver({ half }: River, index: number): void {
   }
 }
 
-function carveLake({ x, z, radius, depth }: Lake, level = WATER_LEVEL, raise = false): void {
+/** Берег озера неровный, с заливами и мысами: расстояние от середины до воды. */
+const shoreOf = ({ x, radius }: Lake, nx: number, nz: number): number => radius * (0.72 + noise(nx * 0.035 + x, nz * 0.035) * 0.5);
+
+function carveLake(lake: Lake, level = WATER_LEVEL, raise = false): void {
+  const { x, z, radius, shallow: depth } = lake;
   forNodes(x, z, radius * 1.25 + BANK + (raise ? 45 : 0), (k, distance) => {
     const nx = (k % ROW) * CELL_SIZE - WORLD_HALF;
     const nz = Math.floor(k / ROW) * CELL_SIZE - WORLD_HALF;
-    // Берег неровный, с заливами и мысами.
-    const shore = radius * (0.72 + noise(nx * 0.035 + x, nz * 0.035) * 0.5);
+    const shore = shoreOf(lake, nx, nz);
     const land = heights[k]!;
     if (distance < shore) {
       heights[k] = level - 0.2 - depth * (1 - (distance / shore) ** 2) ** 0.8;
@@ -354,7 +357,7 @@ function carveStream(points: StreamPoint[]): void {
 
 RIVERS.forEach(carveRiver);
 for (const lake of LAKES) carveLake(lake);
-carveLake({ ...TARN, depth: 5 }, TARN.level, true);
+carveLake(TARN, TARN.level, true);
 /** Русла ручьёв: по ним сцена строит ленты бегущей воды. */
 export const streams: StreamPoint[][] = STREAMS.map(({ from, to }) => {
   const points = runStream(from, to);
@@ -381,6 +384,51 @@ for (const { x, z, kind } of PLACES) {
   });
 }
 
+/* ---------- Глубина ---------- */
+
+/** Рельеф с мелкой водой. По нему сажаем лес: берега остаются прежними, как бы глубоко ни ушло дно. */
+const shallowHeights = heights.slice();
+
+/** Неровное дно: гряды и ямы. */
+const bedNoise = (x: number, z: number): number => noise(x * 0.11 + 13, z * 0.11 + 27) * 0.7 + noise(x * 0.31, z * 0.31 + 5) * 0.3;
+
+/** Опускает дно в узле до нужной глубины. У самого берега и на бродах остаётся мелко. */
+function deepen(k: number, x: number, z: number, level: number, depth: number): void {
+  const land = heights[k]!;
+  const offshore = smoothstep(level - 0.3, level - 1.1, land);
+  const ford = Math.hypot(x, z) < 240 ? 1 : smoothstep(3, 12, distanceToPath(x, z));
+  if (offshore * ford > 0) heights[k] = Math.min(land, lerp(land, level - depth, offshore * ford));
+}
+
+const nodeX = (k: number): number => (k % ROW) * CELL_SIZE - WORLD_HALF;
+const nodeZ = (k: number): number => Math.floor(k / ROW) * CELL_SIZE - WORLD_HALF;
+
+for (const lake of [...LAKES, TARN]) {
+  const level = lake === TARN ? TARN.level : WATER_LEVEL;
+  forNodes(lake.x, lake.z, lake.radius * 1.25, (k, distance) => {
+    const x = nodeX(k);
+    const z = nodeZ(k);
+    const inside = 1 - (distance / shoreOf(lake, x, z)) ** 2;
+    if (inside <= 0) return;
+    // Сначала отмель, потом свал, а по глубине тянутся гряды.
+    const shelf = 0.2 * smoothstep(0, 0.25, inside) + 0.8 * smoothstep(0.2, 0.85, inside);
+    deepen(k, x, z, level, lake.depth * shelf * (0.78 + bedNoise(x, z) * 0.36));
+  });
+}
+RIVERS.forEach(({ half, depth: [shallow, pool] }, index) => {
+  const nearest = new Map<number, number>();
+  for (const { x, z } of riverLines[index]!) {
+    forNodes(x, z, half, (k, distance) => nearest.set(k, Math.min(distance, nearest.get(k) ?? Infinity)));
+  }
+  for (const [k, distance] of nearest) {
+    const x = nodeX(k);
+    const z = nodeZ(k);
+    // Перекаты сменяются омутами.
+    const depth = lerp(shallow, pool, smoothstep(0.42, 0.72, noise(x * 0.021 + 7, z * 0.021 + index * 50)));
+    deepen(k, x, z, WATER_LEVEL, depth * (1 - (distance / half) ** 2) ** 0.7 * (0.85 + bedNoise(x, z) * 0.3));
+  }
+});
+
 /** Уровень воды в точке: у ручьёв и горного озера он свой. Есть ли там вода, решает высота земли. */
 export function waterLevelAt(x: number, z: number): number {
   const i = clamp(Math.round((x + WORLD_HALF) / CELL_SIZE), 0, GRID_CELLS);
@@ -392,21 +440,29 @@ export function waterLevelAt(x: number, z: number): number {
 export const waterDepth = (x: number, z: number): number => waterLevelAt(x, z) - groundHeight(x, z);
 
 /** Крутизна склона: 1 это 45 градусов. */
-export const slopeAt = (x: number, z: number): number =>
-  Math.hypot(groundHeight(x + 1.5, z) - groundHeight(x - 1.5, z), groundHeight(x, z + 1.5) - groundHeight(x, z - 1.5)) / 3;
+export const slopeAt = (x: number, z: number, height = groundHeight): number =>
+  Math.hypot(height(x + 1.5, z) - height(x - 1.5, z), height(x, z + 1.5) - height(x, z - 1.5)) / 3;
 
-/** Высота земли в точке. Считает по тем же треугольникам, из которых сделана модель земли. */
+/** Высота берега без глубины: для посадки леса. */
+export const shoreHeight = (x: number, z: number): number => heightIn(shallowHeights, x, z);
+
+/** Высота земли в точке. */
 export function groundHeight(x: number, z: number): number {
+  return heightIn(heights, x, z);
+}
+
+/** Считает по тем же треугольникам, из которых сделана модель земли. */
+function heightIn(grid: Float32Array, x: number, z: number): number {
   let u = clamp((x + WORLD_HALF) / CELL_SIZE, 0, GRID_CELLS - 0.001);
   let v = clamp((z + WORLD_HALF) / CELL_SIZE, 0, GRID_CELLS - 0.001);
   const i = Math.floor(u);
   const j = Math.floor(v);
   u -= i;
   v -= j;
-  const topLeft = heights[j * ROW + i]!;
-  const topRight = heights[j * ROW + i + 1]!;
-  const bottomLeft = heights[(j + 1) * ROW + i]!;
-  const bottomRight = heights[(j + 1) * ROW + i + 1]!;
+  const topLeft = grid[j * ROW + i]!;
+  const topRight = grid[j * ROW + i + 1]!;
+  const bottomLeft = grid[(j + 1) * ROW + i]!;
+  const bottomRight = grid[(j + 1) * ROW + i + 1]!;
   return u + v < 1
     ? topLeft + (topRight - topLeft) * u + (bottomLeft - topLeft) * v
     : bottomRight + (bottomLeft - bottomRight) * (1 - u) + (topRight - bottomRight) * (1 - v);

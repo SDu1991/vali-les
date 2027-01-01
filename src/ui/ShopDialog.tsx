@@ -8,6 +8,9 @@ import { useState } from 'react';
 import { CLOTHES, SLOT_NAMES, clothesEffect } from '../data/clothes.ts';
 import { BAGS, GEAR, VEHICLES, type Gear } from '../data/gear.ts';
 import { SPEAKER_NAMES, VOICE_LINES, voiceLine } from '../data/voices.ts';
+import { DOGS } from '../data/dogs.ts';
+import { takeDog } from '../game/systems/dog.ts';
+import { RODS } from '../data/fishing.ts';
 import { SUPPLIES } from '../data/survival.ts';
 import { AXES, SAWS } from '../data/tools.ts';
 import { euro } from '../format.ts';
@@ -20,7 +23,7 @@ import { useSpoken } from './useSpoken.ts';
 import { purchaseLine } from '../game/systems/heroTalk.ts';
 import { GameDialog, Speech } from './GameDialog.tsx';
 
-const TABS = ['Топоры', 'Бензопилы', 'Снаряжение', 'Одежда', 'Припасы', 'Техника'];
+const TABS = ['Топоры', 'Бензопилы', 'Снаряжение', 'Одежда', 'Припасы', 'Рыбалка', 'Собаки', 'Техника'];
 
 interface Product {
   item: ShopItem;
@@ -31,6 +34,8 @@ interface Product {
   meters?: Meter[];
   /** Почему купить нельзя: уже есть или сначала нужно что-то другое. */
   owned?: string;
+  /** Уже куплено, но можно выбрать. */
+  use?: { label: string; run: () => void };
   blocked?: string;
 }
 
@@ -61,6 +66,33 @@ function sawProducts(save: SaveData): Product[] {
       owned: level === save.saw ? 'Твоя пила' : level < save.saw ? 'Уже есть лучше' : undefined,
     };
   });
+}
+
+function rodProducts(save: SaveData): Product[] {
+  const last = RODS.at(-1)!;
+  return RODS.map((rod, i) => ({
+    item: { kind: 'rod', level: i + 1 }, image: `rod${i + 1}`, name: rod.name, description: rod.description,
+    meters: [
+      { label: 'Леска', value: Math.sqrt(rod.strength / last.strength) },
+      { label: 'Заброс', value: rod.reach / last.reach },
+      { label: 'Подмотка', value: rod.reel / last.reel },
+    ],
+    owned: i + 1 === save.rod ? 'Твоя удочка' : i + 1 < save.rod ? 'Уже есть лучше' : undefined,
+  }));
+}
+
+function dogProducts(save: SaveData): Product[] {
+  const strongest = DOGS.at(-1)!;
+  return DOGS.map((dog) => ({
+    item: { kind: 'dog', id: dog.id }, image: `dog-${dog.id}`, name: dog.name, description: `${dog.description} ${dog.talent}.`,
+    meters: [
+      { label: 'Сила', value: dog.damage / strongest.damage },
+      { label: 'Здоровье', value: dog.health / strongest.health },
+      { label: 'Скорость', value: (dog.speed - 6) / 4.5 },
+      { label: 'Чутьё', value: dog.sense / 46 },
+    ],
+    ...(save.dogs[dog.id] && (save.dog === dog.id ? { owned: 'Идёт с тобой' } : { use: { label: 'Взять с собой', run: () => takeDog(dog.id) } })),
+  }));
 }
 
 function gearProduct(gear: Gear, save: SaveData): Product {
@@ -103,9 +135,11 @@ function supplyProducts(save: SaveData): Product[] {
 function productsFor(tab: number, save: SaveData): Product[] {
   if (tab === 0) return axeProducts(save);
   if (tab === 1) return sawProducts(save);
-  if (tab === 2) return [...bagProducts(save), ...GEAR.map((g) => gearProduct(g, save))];
+  if (tab === 2) return [...bagProducts(save), ...GEAR.filter(({ id }) => id !== 'mask').map((g) => gearProduct(g, save))];
   if (tab === 3) return clothesProducts(save);
-  if (tab === 4) return supplyProducts(save);
+  if (tab === 4) return supplyProducts(save).filter(({ image }) => image !== 'earthworm');
+  if (tab === 5) return [...rodProducts(save), ...supplyProducts(save).filter(({ image }) => image === 'earthworm' || image === 'bread'), gearProduct(GEAR.find(({ id }) => id === 'mask')!, save)];
+  if (tab === 6) return dogProducts(save);
   return VEHICLES.map((v) => gearProduct(v, save));
 }
 
@@ -166,6 +200,8 @@ function ProductCard({ product, money, onBuy }: ProductCardProps) {
           <Typography sx={{ color: 'success.main', fontWeight: 700, width: '100%', textAlign: 'center', py: 1.2 }}>
             {product.owned}
           </Typography>
+        ) : product.use ? (
+          <Button variant="outlined" color="secondary" fullWidth onClick={product.use.run}>{product.use.label}</Button>
         ) : (
           <Button
             variant="contained" fullWidth disabled={Boolean(product.blocked) || missing > 0}

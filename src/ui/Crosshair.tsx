@@ -37,7 +37,7 @@ export function Crosshair() {
         <circle cx={27} cy={27} r={2.5} fill="#fff" stroke={colors.fir} strokeWidth={1.5} />
         {target && <circle cx={27} cy={27} r={RADIUS} stroke="rgba(43,70,60,.55)" />}
         <circle
-          ref={ring} cx={27} cy={27} r={RADIUS} stroke={colors.saw} strokeDasharray={LENGTH}
+          ref={ring} cx={27} cy={27} r={RADIUS} stroke={target?.mood === 'bad' ? '#ff7d6e' : target?.mood === 'good' ? colors.moss : colors.saw} strokeDasharray={LENGTH}
           strokeDashoffset={LENGTH} transform="rotate(-90 27 27)"
         />
       </svg>

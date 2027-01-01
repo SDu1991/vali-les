@@ -6,6 +6,7 @@ import { BAGS, GEAR, VEHICLES, WHEELBARROW_CAPACITY, type Gear, type GearId } fr
 import { SP, SPECIES } from '../../data/species.ts';
 import { supply, type SupplyId } from '../../data/survival.ts';
 import { AXES, SAWS } from '../../data/tools.ts';
+import { RODS } from '../../data/fishing.ts';
 import { ZONES } from '../../data/zones.ts';
 import { euro } from '../../format.ts';
 import { showToast } from '../../store/gameStore.ts';
@@ -14,6 +15,10 @@ import { sounds } from '../core/audio.ts';
 import { pick, randomRange } from '../core/math.ts';
 import { getSaleLog } from '../models/logModels.ts';
 import { CART_SPOT, YARD } from '../world/yard.ts';
+import { dogKind, type DogId } from '../../data/dogs.ts';
+import { adoptDog } from './dog.ts';
+import { trophyValue } from './legends.ts';
+import { catchValue } from './fishing.ts';
 import { launch } from './logs.ts';
 import { burst } from './particles.ts';
 import { player } from './player.ts';
@@ -39,7 +44,8 @@ export function saleValue(): number {
     cargoValue(inventory) +
     (isTrailerAtSawmill() ? cargoValue(trailer) : 0) +
     (isCartAtSawmill() ? cargoValue(barrow) : 0) +
-    pocketFinds.reduce((sum, find) => sum + FINDS[find]!.price, 0)
+    pocketFinds.reduce((sum, find) => sum + FINDS[find]!.price, 0) +
+    catchValue() + trophyValue()
   );
   return Math.round(total * (hasArtifact('horseshoe') ? 1.1 : 1));
 }
@@ -77,6 +83,8 @@ export function sellAll(): void {
     save.barrow = {};
   }
   save.pocketFinds = [];
+  save.fish = {};
+  save.trophies = [];
   save.money += value + bonus;
   save.stats.earned += value + bonus;
   save.orders = save.orders.filter((order) => order.delivered < order.need);
@@ -139,8 +147,9 @@ function createOrder(save: SaveData): Order {
 }
 
 export type ShopItem =
-  | { kind: 'axe' | 'saw' | 'bag'; level: number }
+  | { kind: 'axe' | 'saw' | 'bag' | 'rod'; level: number }
   | { kind: 'gear'; id: GearId }
+  | { kind: 'dog'; id: DogId }
   | { kind: 'supply'; id: SupplyId }
   | { kind: 'clothes'; id: ClothesId };
 
@@ -151,7 +160,9 @@ export function itemPrice(item: ShopItem): number {
     case 'axe': return AXES[item.level]!.price;
     case 'saw': return SAWS[item.level - 1]!.price;
     case 'bag': return BAGS[item.level]!.price;
+    case 'rod': return RODS[item.level - 1]!.price;
     case 'gear': return findGear(item.id).price;
+    case 'dog': return dogKind(item.id).price;
     case 'supply': return supply(item.id).price!;
     case 'clothes': return clothes(item.id).price!;
   }
@@ -185,8 +196,18 @@ export function buy(item: ShopItem): boolean {
       save.tool = 'saw';
       showToast('Пила твоя! Q меняет топор и пилу, заправка на колонке', 'good');
       break;
+    case 'dog':
+      adoptDog(item.id);
+      showToast('Собака теперь ходит с тобой. Мясо и бинты ей тоже пригодятся', 'good');
+      break;
     case 'bag':
       save.bag = item.level;
+      break;
+    case 'rod':
+      if (!save.rod) addStarterBait(save);
+      save.rod = item.level;
+      save.tool = 'rod';
+      showToast('Держи кнопку удара и отпусти, чтобы забросить. R меняет наживку', 'good');
       break;
     case 'gear':
       save.gear[item.id] = true;
@@ -211,6 +232,12 @@ export function buy(item: ShopItem): boolean {
   refreshHands();
   commit();
   return true;
+}
+
+/** С первой удочкой Степаныч даёт горсть червей. */
+function addStarterBait(save: SaveData): void {
+  save.supplies.earthworm = (save.supplies.earthworm ?? 0) + 10;
+  save.bait = 'earthworm';
 }
 
 /** Цена полной заправки вместе с канистрой. */

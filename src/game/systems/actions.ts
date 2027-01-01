@@ -16,6 +16,10 @@ import { canLightTorch, catchWorm, cave, lightTorch, nearestWorm } from './caves
 import { player, waterUnder } from './player.ts';
 import { dismountQuad, isTrailerAtSawmill, mountQuad, quad, trailerFreeSpace } from './quad.ts';
 import { canSleep, canUseBag, rest, sleepInBag, sleepInBed, sleepLabel } from './sleep.ts';
+import { dogAction } from './dog.ts';
+import { fishing } from './fishing.ts';
+import { nearestShell, openShell } from './shells.ts';
+import { swim } from './swimming.ts';
 import { commit, session } from './session.ts';
 import {
   boilFlask, canRoast, countOf, drinkFromWell, feedFire, fillFlask, flaskSize, harvest, putRoast, readyRoast,
@@ -38,6 +42,11 @@ const distanceTo = (x: number, z: number): number => Math.hypot(player.x - x, pl
 
 export function findAction(): Action | null {
   if (climbing.ladder || rest.kind) return null;
+  if (swim.active) {
+    const found = nearestShell();
+    return found && { label: 'Открыть ракушку', distance: found.distance, run: () => openShell(found.shell) };
+  }
+  if (fishing.stage !== 'idle') return null;
   const actions = quad.riding ? ridingActions() : walkingActions();
   return actions.sort((a, b) => a.distance - b.distance)[0] ?? null;
 }
@@ -77,6 +86,8 @@ function walkingActions(): Action[] {
   }
   const price = refillPrice();
   if (price > 0) near(YARD.fuel.x, YARD.fuel.z + 1.5, 4, `Заправиться: ${euro(price)}`, refill);
+  const pet = dogAction();
+  if (pet) actions.push(pet);
   const friend = nearestNeighbour();
   if (friend) {
     const { id, name } = friend.neighbour;
@@ -161,9 +172,9 @@ function fireActions(actions: Action[]): void {
     actions.push({ label, distance: distance * 0.1 + order, run });
   };
   const roast = readyRoast(fire);
-  if (roast) add('Снять мясо с огня', 0.1, () => takeRoast(roast));
+  if (roast) add(roast.what === 'rawFish' ? 'Снять рыбу с огня' : 'Снять мясо с огня', 0.1, () => takeRoast(roast));
   if (fire.fuel > 0) {
-    if (canRoast(fire)) add(`Пожарить мясо (${countOf('rawMeat')})`, 0.4, () => putRoast(fire));
+    if (canRoast(fire)) add(countOf('rawFish') ? `Пожарить рыбу (${countOf('rawFish')})` : `Пожарить мясо (${countOf('rawMeat')})`, 0.4, () => putRoast(fire));
     if (save.flask.dirty && save.flask.sips) add('Вскипятить воду', 0.6, boilFlask);
   }
   if (countOf('stick') && fire.fuel < 90 && fire.fuel > -30) add('Подбросить веток', 0.8, () => feedFire(fire));

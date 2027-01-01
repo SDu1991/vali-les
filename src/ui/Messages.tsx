@@ -20,7 +20,7 @@ const toastStyle: Record<ToastKind, object> = {
 /** Короткие сообщения вверху экрана: на компьютере висят посередине. */
 export function Toasts() {
   return (
-    <Box sx={{ position: 'fixed', left: '50%', top: '13%', transform: 'translateX(-50%)', width: 'min(88vw, 460px)', pointerEvents: 'none' }}>
+    <Box sx={{ position: 'fixed', left: '50%', top: '13%', transform: 'translateX(-50%)', width: 'min(88vw, 460px)', '@media (min-width: 800px) and (max-width: 1100px)': { width: 360 }, pointerEvents: 'none' }}>
       <ToastList />
     </Box>
   );
@@ -66,7 +66,7 @@ export function Subtitle({ small = false }: { small?: boolean }) {
         animation: `${emerge} 0.2s ease-out`,
         ...(small && { px: 1.25, py: 0.4, [SHORT]: { fontSize: 12 }, [LOW]: { fontSize: 12 } }),
         // На маленьком телефоне подпись под прицелом важнее: реплику и так слышно.
-        ...(small && aiming && { [SHORT]: { display: 'none' }, [LOW]: { display: 'none' } }),
+        ...(small && aiming && { '@media (max-height: 700px)': { display: 'none' }, [SHORT]: { display: 'none' }, [LOW]: { display: 'none' } }),
       }}
     >
       {who !== 'hero' && <Box component="b" sx={{ color: 'secondary.main' }}>{SPEAKER_NAMES[who]}: </Box>}

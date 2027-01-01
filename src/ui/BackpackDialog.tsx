@@ -6,11 +6,15 @@ import CardMedia from '@mui/material/CardMedia';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { useState, type ReactNode } from 'react';
+import { LEGENDS } from '../data/animals.ts';
 import { CLOTHES, clothesEffect } from '../data/clothes.ts';
 import { BAGS } from '../data/gear.ts';
 import { SPECIES } from '../data/species.ts';
 import { CAMPFIRE, FLASK_SIPS, SUPPLIES } from '../data/survival.ts';
-import { euro } from '../format.ts';
+import { BAITS } from '../data/fishing.ts';
+import { FISH } from '../data/fish.ts';
+import { decimal, euro } from '../format.ts';
+import { baitLeft, catchValue, cleanFish, portions, releaseGoldfish, setBait } from '../game/systems/fishing.ts';
 import { closeDialog } from '../game/systems/game.ts';
 import { campfireProblem, changeClothes, drinkFlask, effectText, makeCampfireHere, useSupply as consume } from '../game/systems/survival.ts';
 import { cargoWeight, type SaveData } from '../store/save.ts';
@@ -23,8 +27,8 @@ export function BackpackDialog() {
   const save = useGameStore((s) => s.save);
   const [tab, setTab] = useState(0);
   return (
-    <GameDialog title="Рюкзак" tabs={{ labels: ['Припасы', 'Одежда', 'Брёвна'], value: tab, onChange: setTab }}>
-      {tab === 0 ? <Supplies save={save} /> : tab === 1 ? <Wardrobe save={save} /> : <Logs save={save} />}
+    <GameDialog title="Рюкзак" tabs={{ labels: ['Припасы', 'Улов', 'Одежда', 'Брёвна'], value: tab, onChange: setTab }}>
+      {tab === 0 ? <Supplies save={save} /> : tab === 1 ? <Catch save={save} /> : tab === 2 ? <Wardrobe save={save} /> : <Logs save={save} />}
     </GameDialog>
   );
 }
@@ -64,6 +68,52 @@ function Supplies({ save }: { save: SaveData }) {
         />
       ))}
     </CardGrid>
+  );
+}
+
+/** Садок с рыбой и трофеи: что продать, что съесть и на что ловить. */
+function Catch({ save }: { save: SaveData }) {
+  const mine = FISH.filter(({ id }) => save.fish[id]);
+  const baits = BAITS.filter((bait) => baitLeft(bait, save) !== 0);
+  return (
+    <>
+      <Speech>
+        {mine.length
+          ? `Улов на ${euro(catchValue(save))}. Продай на приёмке или отнеси Зое: она платит на треть больше.`
+          : save.rod ? 'Садок пуст. Забрось удочку поглубже и жди, пока поплавок уйдёт под воду.' : 'Садок пуст. Удочки и наживка продаются в лавке.'}
+      </Speech>
+      {save.rod > 0 && baits.length > 0 && (
+        <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1, mb: 1.75, alignItems: 'center' }}>
+          <Typography variant="body2">Наживка:</Typography>
+          {baits.map((bait) => {
+            const left = baitLeft(bait, save);
+            return (
+              <Button key={bait.id} size="small" variant={bait.id === save.bait ? 'contained' : 'outlined'} color="secondary" onClick={() => setBait(bait.id)}>
+                {bait.name}{left === null ? '' : `: ${left}`}
+              </Button>
+            );
+          })}
+        </Stack>
+      )}
+      <CardGrid>
+        {save.trophies.map((id, i) => {
+          const { kind, legend } = LEGENDS.find((l) => l.kind.id === id)!;
+          return <Item key={`${id}${i}`} image={`trophy-${id}`} title={legend.trophy} text={`${kind.name} больше не бродит по лесу.`} effect={`${euro(legend.price)} на приёмке. Есть нельзя, только продать`} />;
+        })}
+        {mine.map(({ id, name, description }) => {
+          const { count, weight, price } = save.fish[id]!;
+          return (
+            <Item
+              key={id} image={`fish-${id}`} title={count > 1 ? `${name}: ${count}` : name} text={description}
+              effect={`${decimal(weight)} кг, ${euro(price)}`}
+              button={id === 'goldfish'
+                ? { label: 'Отпустить', onClick: releaseGoldfish }
+                : { label: `Разделать: ${portions(weight / count)} порц.`, onClick: () => cleanFish(id) }}
+            />
+          );
+        })}
+      </CardGrid>
+    </>
   );
 }
 

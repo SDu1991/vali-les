@@ -28,6 +28,8 @@ import { burst } from './particles.ts';
 import { addShake, isWet, player, resetPlayer, waterUnder } from './player.ts';
 import { quad } from './quad.ts';
 import { commit, hasArtifact, isSawInHands, session, worn } from './session.ts';
+import { resetFishing } from './fishing.ts';
+import { resetSwimming, swim } from './swimming.ts';
 import { releaseCart } from './wheelbarrow.ts';
 import { dropAsleep, rest } from './sleep.ts';
 import { currentZone } from './zones.ts';
@@ -121,7 +123,7 @@ function comfort(): number {
     : 100 - daylight.night * 38;
   value -= currentSeason().chill;
   value += worn('warmth');
-  if (isWet() && !quad.riding) value -= 30;
+  if ((isWet() || swim.active) && !quad.riding) value -= swim.under > 0.5 ? 45 : 30;
   // Под крышей тепло, а с закрытой дверью ещё теплее.
   if (shelter.roofed) value = Math.max(value, shelter.hidden ? 84 : 66);
   if (distanceToFire() < 6.5) value = 100;
@@ -204,8 +206,10 @@ function faint(): void {
     food: Math.max(45, save.vitals.food), water: Math.max(45, save.vitals.water), sleep: Math.max(50, save.vitals.sleep),
   });
   quad.riding = false;
+  resetSwimming();
   releaseCart();
   resetSurvival();
+  resetFishing();
   returnAnimalsHome();
   resetPlayer(YARD.cabin.x + 5.4, YARD.cabin.z + 1, -Math.PI / 2);
   showBlackout('Темнота…');
@@ -276,7 +280,7 @@ export function effectText(id: SupplyId): string {
 /** Клавиша 1: съесть самое подходящее. Сырое и ядовитое само не съест. */
 export function eatBest(): void {
   const order: SupplyId[] = [
-    'friedMeat', 'bread', 'stew', 'mushrooms', 'berries',
+    'friedMeat', 'friedFish', 'bread', 'stew', 'mushrooms', 'berries',
     // Червяков сам съест, только если уже знает, что они хорошие.
     ...WORMS.filter((w) => w.edible && w.gives?.food && w.gives.food > 10 && session.save.tasted[w.id]).map((w) => w.id as SupplyId),
     'burntMeat',
@@ -418,25 +422,27 @@ const roastsAt = (fire: Campfire): Roast[] => world().roasts.filter((r) => r.fir
 
 /** Что можно снять с огня: сначала готовое. */
 export const readyRoast = (fire: Campfire): Roast | undefined => roastsAt(fire).find((r) => r.time >= ROAST.done);
-export const canRoast = (fire: Campfire): boolean => countOf('rawMeat') > 0 && roastsAt(fire).length < 4;
+export const canRoast = (fire: Campfire): boolean => (countOf('rawMeat') > 0 || countOf('rawFish') > 0) && roastsAt(fire).length < 4;
 
 export function putRoast(fire: Campfire): void {
   const taken = roastsAt(fire).map((r) => r.slot);
   const slot = [0, 1, 2, 3].find((s) => !taken.includes(s));
   if (slot === undefined) return;
-  addSupply('rawMeat', -1);
-  addItem('roasts', { id: newId(), fire, slot, time: 0 });
+  const what = countOf('rawFish') ? 'rawFish' : 'rawMeat';
+  addSupply(what, -1);
+  addItem('roasts', { id: newId(), fire, what, slot, time: 0 });
   sounds.sizzle(fire);
   commit();
 }
 
 export function takeRoast(roast: Roast): void {
-  const id: SupplyId = roast.time >= ROAST.burnt ? 'burntMeat' : 'friedMeat';
+  const fish = roast.what === 'rawFish';
+  const id: SupplyId = roast.time >= ROAST.burnt ? 'burntMeat' : fish ? 'friedFish' : 'friedMeat';
   removeItem('roasts', roast);
   addSupply(id, 1);
   flyToBackpack(id, new Vector3(roast.fire.x, roast.fire.y + 0.9, roast.fire.z));
   sounds.rustle();
-  showToast(id === 'friedMeat' ? 'Жареное мясо! Клавиша 1, чтобы съесть' : 'Пригорело…', id === 'friedMeat' ? 'good' : 'warn');
+  showToast(id === 'burntMeat' ? 'Пригорело…' : `${supply(id).name}! Клавиша 1, чтобы съесть`, id === 'burntMeat' ? 'warn' : 'good');
   commit();
 }
 
@@ -448,7 +454,7 @@ function updateRoasts(dt: number): void {
     if (before < ROAST.done && roast.time >= ROAST.done) {
       sounds.sizzle(roast.fire);
       if (Math.hypot(roast.fire.x - player.x, roast.fire.z - player.z) < 25) {
-        showToast('Мясо готово, снимай!', 'good');
+        showToast(roast.what === 'rawFish' ? 'Рыба готова, снимай!' : 'Мясо готово, снимай!', 'good');
         heroSays('cooked');
       }
     }

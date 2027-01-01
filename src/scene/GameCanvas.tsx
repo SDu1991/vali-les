@@ -5,8 +5,11 @@ import { Animals } from './Animals.tsx';
 import { Boulders } from './Boulders.tsx';
 import { CameraRig } from './CameraRig.tsx';
 import { Daylight } from './Daylight.tsx';
+import { DogView } from './DogView.tsx';
 import { FelledTrees } from './FelledTrees.tsx';
+import { Fish } from './Fish.tsx';
 import { Fires } from './Fires.tsx';
+import { FishingLine } from './FishingLine.tsx';
 import { Forest } from './Forest.tsx';
 import { GameLoop } from './GameLoop.tsx';
 import { Grass } from './Grass.tsx';
@@ -22,6 +25,7 @@ import { Undergrowth } from './Undergrowth.tsx';
 import { Warmup } from './Warmup.tsx';
 import { Caves } from './Caves.tsx';
 import { Water } from './Water.tsx';
+import { WaterPlants } from './WaterPlants.tsx';
 import { Weather } from './Weather.tsx';
 import { Wheelbarrow } from './Wheelbarrow.tsx';
 import { Neighbours } from './Neighbours.tsx';
@@ -51,6 +55,9 @@ export function GameCanvas() {
       <Sky />
       <Terrain />
       <Water />
+      <WaterPlants />
+      <Fish />
+      <FishingLine />
       <Boulders />
       <Caves />
       <Grass />
@@ -69,6 +76,7 @@ export function GameCanvas() {
       <Wheelbarrow />
       <Fires />
       <Animals />
+      <DogView />
 
       <HandsLayer />
       <Warmup />

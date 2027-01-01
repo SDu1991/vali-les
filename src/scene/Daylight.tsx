@@ -1,6 +1,6 @@
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
-import { DirectionalLight, Fog, HemisphereLight, Object3D, PointLight, SpotLight, Vector3 } from 'three';
+import { Color, DirectionalLight, Fog, HemisphereLight, Object3D, PointLight, SpotLight, Vector3 } from 'three';
 import { clock } from '../game/core/clock.ts';
 import { approach } from '../game/core/math.ts';
 import { softLook } from '../game/models/materials.ts';
@@ -10,6 +10,7 @@ import { fireStrength, nearestFire } from '../game/systems/fires.ts';
 import { player } from '../game/systems/player.ts';
 import { quad } from '../game/systems/quad.ts';
 import { session } from '../game/systems/session.ts';
+import { swim } from '../game/systems/swimming.ts';
 import { useGameStore } from '../store/gameStore.ts';
 import { requestShadows, updateShadowSchedule } from './shadowPass.ts';
 
@@ -21,6 +22,12 @@ const TEXEL = (SHADOW_HALF * 2) / SHADOW_MAP;
 
 /** Через сколько метров пути карта теней переезжает за игроком. */
 const SHADOW_STEP = 4;
+
+/** Цвет воды у поверхности и на глубине. */
+const SHALLOW = new Color(0x3f9c9a);
+const DEEP = new Color(0x1b6a80);
+const underwaterFog = new Color();
+const underwater = { value: 0 };
 
 /** Солнце, рассеянный свет, фонарь, свет костра и туман. */
 export function Daylight() {
@@ -64,6 +71,18 @@ export function Daylight() {
     fog.current.color.copy(daylight.horizon).multiplyScalar(1 - dark * 0.9);
     fog.current.far = viewDistance * (1 - night * 0.2);
     fog.current.near = viewDistance * 0.12;
+    if (swim.under > 0.01 || underwater.value > 0.01) {
+      // Под водой видно недалеко, и чем глубже, тем темнее и синее.
+      underwater.value = swim.under;
+      const gloom = Math.exp(-swim.depth * 0.075) * (1 - night * 0.72) * (1 - dark * 0.8);
+      underwaterFog.copy(SHALLOW).lerp(DEEP, Math.min(1, swim.depth / 9)).multiplyScalar(0.3 + gloom * 0.85);
+      fog.current.color.lerp(underwaterFog, swim.under);
+      const clear = (session.save.gear.mask ? 34 : 19) * (0.65 + gloom * 0.5);
+      fog.current.far += (clear - fog.current.far) * swim.under;
+      fog.current.near += (-2 - fog.current.near) * swim.under;
+      sun.current.intensity *= 1 - swim.under * (1 - gloom * 0.62);
+      ambient.current.intensity *= 1 - swim.under * (1 - 0.42 - gloom * 0.5);
+    }
 
     const lampOn = quad.riding ? night > 0.3 : Boolean(session.save.gear.lamp) && (night > 0.35 || dark > 0.3);
     const playing = useGameStore.getState().screen !== 'menu';

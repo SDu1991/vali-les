@@ -16,6 +16,10 @@ import { resetCalendar, today, updateCalendar } from './calendar.ts';
 import { updateFellPlan } from './fellPlan.ts';
 import { clearRocks, startSlide, updateLandslides } from './landslides.ts';
 import { restoreWoods, updateWoods } from './woods.ts';
+import { resetDog, updateDog } from './dog.ts';
+import { resetLegends, updateLegends } from './legends.ts';
+import { resetFishing } from './fishing.ts';
+import { resetFish, updateFish } from './fish.ts';
 import { updateFires } from './fires.ts';
 import { updateFalling, updateRegrowth } from './felling.ts';
 import { gestureProgress, startGesture } from './gestures.ts';
@@ -26,6 +30,7 @@ import { player, resetPlayer, settleCamera, updateLook, updateWalking } from './
 import { parkQuad, quad, updateDriving } from './quad.ts';
 import { commit, isSawInHands, session } from './session.ts';
 import { fixTool, hands, refreshHands, switchTool, updateCuttingTrees, updateTool } from './toolUse.ts';
+import { resetSwimming, updateBreath } from './swimming.ts';
 import { resetSleep, rest, updateSleep } from './sleep.ts';
 import {
   drinkFlask, eatBest, healBest, resetSurvival, updateSurvival,
@@ -82,6 +87,7 @@ export function updateGame(dt: number): void {
     updateCave(dt);
     updateBuildings(dt);
     updateCart(dt);
+    updateBreath(dt);
     settleCamera(dt);
     updateSurvival(dt);
     if (!rest.kind) updateTool(dt);
@@ -90,6 +96,9 @@ export function updateGame(dt: number): void {
     updateWoods(dt);
     updateLandslides(dt);
     updateAnimals(dt);
+    updateDog(dt);
+    updateLegends(dt);
+    updateFish(dt);
     updateZone(dt);
     updateHud(dt);
     updateHeroTalk(dt);
@@ -194,6 +203,11 @@ export function restart(): void {
   resetBuildings();
   resetSleep();
   resetCave();
+  resetSwimming();
+  resetFishing();
+  resetFish();
+  resetDog();
+  resetLegends();
   resetVoice();
   resetHeroTalk();
   quad.riding = false;
